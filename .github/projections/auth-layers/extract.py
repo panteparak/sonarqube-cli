@@ -17,6 +17,11 @@ LAYERS = [
     ("src/core/project-discovery/project-info.ts", "discovery"),
     ("src/core/project-discovery/local-project-config.ts", "discovery"),
     ("src/core/launch-darkly/flags-resolver.ts", "runtime"),
+    ("src/commands/integrate/_common/hooks.ts", "integrate"),
+    ("src/commands/integrate/_common/agent-integrate-postlude.ts", "integrate"),
+    ("src/commands/integrate/_common/features/mcp-server-feature.ts", "integrate"),
+    ("src/commands/integrate/_common/features/sonar-secrets-hooks-feature.ts", "integrate"),
+    ("src/core/host/mcp/mcp-helper.ts", "integrate"),
 ]
 RUNTIME_FILES = {"cli-runtime.ts", "invocation-context.ts", "sonar-command.ts"}
 IMPORT = re.compile(
