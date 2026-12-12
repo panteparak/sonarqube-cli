@@ -119,6 +119,7 @@ import {
   type AuthStatusOptions,
   VALID_FORMATS as AUTH_STATUS_VALID_FORMATS,
 } from './auth/status.ts';
+import { completion, COMPLETION_SHELLS } from './completion.ts';
 import {
   type ConfigGetOptions,
   getConfig,
@@ -413,6 +414,18 @@ function buildCommandTree(runtime: CliRuntime, console: Console): SonarCommand {
     .description('Show active authentication connection with token verification')
     .addOption(formatOption(AUTH_STATUS_VALID_FORMATS, 'text'))
     .anonymousAction((ctx, options: AuthStatusOptions) => authStatus(options, ctx));
+
+  COMMAND_TREE.command('completion')
+    .description('Print a shell completion script (commands and saved profile names)')
+    .argument('<shell>', `Shell: ${COMPLETION_SHELLS.join(', ')}`)
+    .addHelpText(
+      'after',
+      '\nExamples:\n  eval "$(sonar completion bash)"    # add to ~/.bashrc\n  eval "$(sonar completion zsh)"     # add to ~/.zshrc\n  sonar completion fish | source     # add to ~/.config/fish/config.fish',
+    )
+    .rootHelp({ category: 'cli', summary: 'Print a shell completion script' })
+    .anonymousAction((ctx, shell: string) => {
+      completion(ctx, COMMAND_TREE, shell);
+    });
 
   // List Sonar resources
   const list = COMMAND_TREE.command('list')

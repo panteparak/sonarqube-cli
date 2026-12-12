@@ -81,6 +81,7 @@ function getExpectedRootHelp(): string {
     '    system (status|reset)        Inspect or reset the CLI',
     '    update [status]              Update CLI to latest version',
     '    stats                        [BETA] Show what the CLI caught for you',
+    '    completion <shell>           Print a shell completion script',
     '',
     '  OPTIONS',
     '    -h, --help                   Display help',

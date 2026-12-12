@@ -26,7 +26,7 @@ import type { AuthConnection, CliState } from '@/core/state/state.ts';
 import { findConnectionByName } from '@/core/state/state-manager.ts';
 import { loadState, updateState } from '@/core/state/state-repository.ts';
 
-export const PROFILE_LIST_FORMATS = ['text', 'json'] as const;
+export const PROFILE_LIST_FORMATS = ['text', 'json', 'names'] as const;
 
 const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
@@ -74,6 +74,11 @@ export function authList(ctx: CommandInvocationContext, options: { format?: stri
     active: c.id === activeId,
   }));
 
+  if (options.format === 'names') {
+    // One name per line, for shell completion.
+    if (profiles.length > 0) ctx.console.print(profiles.map((p) => p.name).join('\n'));
+    return;
+  }
   if (options.format === 'json') {
     ctx.console.print(JSON.stringify({ profiles }, null, 2));
     return;
