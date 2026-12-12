@@ -542,9 +542,12 @@ export class SonarCommand extends Command {
           throw authResult.error;
         }
         if (!authResult.value) {
-          throw new CommandFailedError('Not authenticated.', {
-            remediationHint: "Run 'sonar auth login' to authenticate.",
-          });
+          throw (
+            this._runtime.authResolver.unresolvedReason ??
+            new CommandFailedError('Not authenticated.', {
+              remediationHint: "Run 'sonar auth login' to authenticate.",
+            })
+          );
         }
         const outcome = await fn(
           this.createCommandAuthenticatedInvocationContext(authResult.value),

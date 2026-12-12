@@ -95,7 +95,10 @@ sonar.projectKey=sample
       expect(result.stdout + result.stderr).not.toContain('Connect to:');
       expect(harness.stateJsonFile.asJson().auth).toEqual(state.auth);
       const keychain = JSON.parse(readFileSync(harness.keychainJsonFile, 'utf8'));
-      expect(keychain.tokens.localhost).toBe('connection-token');
+      // Credentials unchanged; a discovered profile's first read may have moved its legacy token to its own account.
+      expect(keychain.tokens.localhost ?? keychain.tokens['connection/inactive-1']).toBe(
+        'connection-token',
+      );
       expect(
         server.getRecordedRequests().filter((request) => request.headers.authorization),
       ).toEqual([]);

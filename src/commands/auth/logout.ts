@@ -19,6 +19,7 @@
  */
 
 import { isValidServerUrl } from '@/core/auth/auth-resolver.ts';
+import { selectedProfile } from '@/core/auth/profile-selection.ts';
 import { CommandFailedError, InvalidOptionError } from '@/core/commands/command-error.ts';
 import { type CommandInvocationContext } from '@/core/commands/invocation-context.ts';
 import {
@@ -49,6 +50,7 @@ export async function authLogout(
   ctx: CommandInvocationContext,
   options: AuthLogoutOptions = {},
 ): Promise<void> {
+  options = { ...options, profile: options.profile ?? selectedProfile()?.name };
   validateLogoutOptions(options);
   const { console } = ctx;
   const state = loadState();

@@ -311,6 +311,9 @@ function buildCommandTree(runtime: CliRuntime, console: Console): SonarCommand {
     .description('SonarQube CLI')
     .argument('[command]')
     .version(VERSION, '-v, --version', 'display version for command')
+    // Read from argv in src/index.ts before parsing (takeProfileArgs); declared here for help only.
+    .option('--profile <name>', 'Use this saved profile for the command (any position)')
+    .option('--no-detect', 'Do not pick the profile from sonar-project.properties')
     .enablePositionalOptions()
     .configureOutput({
       outputError: (str) => {

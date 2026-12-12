@@ -59,6 +59,9 @@ interface AuthStatusJson {
   server?: string;
   org?: string;
   source?: string;
+  /** Saved profile used, and why: `--profile flag`, `SONARQUBE_CLI_PROFILE env`, a project file, `active profile`. */
+  profile?: string;
+  selectedBy?: string;
   message?: string;
 }
 
@@ -373,6 +376,7 @@ function displayConnected(
   source: string,
   orgKey: string | undefined,
   format: AuthStatusFormat,
+  profile?: Pick<ResolvedAuth, 'profileName' | 'selectedBy'>,
 ): void {
   if (format === 'json') {
     printJsonStatus(console, {
@@ -380,12 +384,19 @@ function displayConnected(
       server: serverUrl,
       source,
       ...orgFields(orgKey),
+      ...(profile?.profileName
+        ? { profile: profile.profileName, selectedBy: profile.selectedBy }
+        : {}),
     });
     return;
   }
 
+  // Which saved login, and why: `--profile flag`, a project file, `active profile`.
+  const profileLines = profile?.profileName
+    ? [`Profile ${profile.profileName}`, `Picked  ${profile.selectedBy ?? ''}`]
+    : [];
   console.note(
-    [...connectionLines(serverUrl, orgKey), '', `Source  ${source}`],
+    [...connectionLines(serverUrl, orgKey), ...profileLines, '', `Source  ${source}`],
     '✓ Connected',
     NOTE_STYLES.success,
   );
@@ -446,7 +457,7 @@ async function reportSavedAuthStatus(
       );
       return;
     }
-    displayConnected(console, auth.serverUrl, 'OS Keychain', auth.orgKey, format);
+    displayConnected(console, auth.serverUrl, 'OS Keychain', auth.orgKey, format, auth);
     await noteConnectionMismatch(console, auth, format);
   } else {
     displayTokenStatus(console, auth.serverUrl, auth.orgKey, status, format);
@@ -489,6 +500,13 @@ export async function authStatus(
 
   if (auth?.comesFromEnv()) {
     await displayEnvironmentConnectionStatus(console, auth, authStatusFormat);
+    return;
+  }
+
+  const unresolved = ctx.unresolvedAuthReason();
+  if (!auth && unresolved) {
+    displayNotAuthenticated(console, authStatusFormat);
+    failAuthStatus(authStatusFormat, unresolved);
     return;
   }
 

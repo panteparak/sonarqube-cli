@@ -32,6 +32,7 @@ import {
   ResolvedAuth,
   resolveFromEndpoint,
 } from '@/core/auth/auth-resolver.ts';
+import { ENV_NO_DETECT } from '@/core/auth/profile-selection.ts';
 import {
   INVALID_SERVER_URL_MESSAGE,
   invalidCloudServerUrlMessage,
@@ -54,6 +55,12 @@ let fake: FakeConsole;
 
 beforeEach(() => {
   fake = new FakeConsole();
+  // The repository's own sonar-project.properties would otherwise pick the profile.
+  process.env[ENV_NO_DETECT] = '1';
+});
+
+afterEach(() => {
+  delete process.env[ENV_NO_DETECT];
 });
 
 describe('AuthResolver', () => {

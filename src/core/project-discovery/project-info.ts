@@ -23,10 +23,12 @@
 import { join } from 'node:path';
 
 import type { ResolvedAuth } from '@/core/auth/auth-resolver.ts';
+import { PROFILE_ENV_SOURCE, PROFILE_FLAG_SOURCE } from '@/core/auth/profile-selection.ts';
 import { CommandFailedError } from '@/core/commands/command-error.ts';
 import { SHARED_PROJECT_CONFIG_FILE_NAME } from '@/core/config-constants.ts';
 import { findGitRoot } from '@/core/host/git/discover.ts';
 import { type LookupPath, resolveLookupPaths } from '@/core/host/git/lookup-path-resolver.ts';
+import { normalizeServerUrl } from '@/core/host/keychain.ts';
 import { canonicalizePath } from '@/core/io/fs-utils.ts';
 import logger from '@/core/observability/logger.ts';
 import {
@@ -58,6 +60,7 @@ import {
 } from '@/core/project-discovery/shared-project-config.ts';
 import { applyGitRemoteBinding } from '@/core/server/discover-project-by-remote.ts';
 import type { Console } from '@/core/ui/console.ts';
+import { TerminalConsole } from '@/core/ui/terminal-console.ts';
 
 /** A server or organization read from a project file, with the absolute path of that file. */
 export interface DiscoveredConfigValue {
@@ -155,6 +158,33 @@ export async function discoverServerFromConfig(
       console,
     );
     return toDiscoveredConfigValue(serverUrl, serverConfigFile);
+  } catch (error) {
+    logger.debug(`Error finding server in configs: ${(error as Error).message}`);
+    return null;
+  }
+}
+
+/**
+ * Server and organization the project files in the working directory name, with the absolute
+ * path of the file that named the server. Quiet and auth-free: the auth resolver calls it.
+ */
+export async function discoverConnectionFromConfig(
+  console: Console = new TerminalConsole(),
+): Promise<{
+  serverUrl: string;
+  organization?: string;
+  file: string;
+} | null> {
+  try {
+    const { serverUrl, organization, serverConfigFile } = await discoverLocalConfig(
+      process.cwd(),
+      true,
+      console,
+    );
+    if (!serverUrl || !serverConfigFile) {
+      return null;
+    }
+    return { serverUrl, organization, file: serverConfigFile };
   } catch (error) {
     logger.debug(`Error finding server in configs: ${(error as Error).message}`);
     return null;
@@ -333,6 +363,13 @@ export async function resolveProjectKey(
     silent: true,
     console,
   });
+  if (discovered.projectKey && !discoveredForAuth(discovered, auth)) {
+    const profile = auth.profileName ? `profile '${auth.profileName}'` : 'profile';
+    throw new CommandFailedError(
+      `This directory's project is on ${discovered.serverUrl}, but the selected ${profile} is on ${auth.serverUrl}.`,
+      { remediationHint: 'Pass --project <key> for a project on that server.' },
+    );
+  }
   if (discovered.projectKey) {
     assertSingleLineProjectKey(discovered.projectKey);
     if (!silent) {
@@ -345,6 +382,18 @@ export async function resolveProjectKey(
     remediationHint:
       "Use --project <key>, or run 'sonar link <projectKey>' to link one to this repository.",
   });
+}
+
+/**
+ * With an explicitly chosen profile (`--profile`, SONARQUBE_CLI_PROFILE), a project key this
+ * directory names for another server is not sent to the profile's server.
+ */
+function discoveredForAuth(discovered: DiscoveredProject, auth: ResolvedAuth): boolean {
+  return (
+    discovered.serverUrl === undefined ||
+    (auth.selectedBy !== PROFILE_FLAG_SOURCE && auth.selectedBy !== PROFILE_ENV_SOURCE) ||
+    normalizeServerUrl(discovered.serverUrl) === normalizeServerUrl(auth.serverUrl)
+  );
 }
 
 export function assertSingleLineProjectKey(projectKey: string): void {

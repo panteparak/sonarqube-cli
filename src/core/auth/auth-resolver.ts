@@ -26,6 +26,7 @@ import { okAsync, ResultAsync } from '@/core/result.ts';
 import type { Console } from '@/core/ui/console.ts';
 
 import { SONARCLOUD_URL } from '../config-constants.ts';
+import { normalizeServerUrl } from '../host/keychain.ts';
 import logger from '../observability/logger.ts';
 import {
   INVALID_SERVER_URL_MESSAGE,
@@ -33,9 +34,15 @@ import {
   isValidCloudServerUrl,
   isValidServerUrl,
 } from '../server/server-url-validation.ts';
-import { getActiveConnection } from '../state/state-manager.ts';
+import type { AuthConnection } from '../state/state.ts';
+import { findConnectionByName, getActiveConnection } from '../state/state-manager.ts';
 import { loadState } from '../state/state-repository.ts';
 import { resolveTelemetryIdentity } from '../telemetry/identity-fetch.ts';
+import {
+  profileDetectionDisabled,
+  type ProfileSelection,
+  selectedProfile,
+} from './profile-selection.ts';
 
 export { isValidServerUrl } from '../server/server-url-validation.ts';
 
@@ -88,6 +95,8 @@ export type ResolvedAuthInit = {
   source: ResolvedAuthSource;
   /** Saved profile this auth came from; absent for env-var auth. */
   profileName?: string;
+  /** Why this profile: `--profile flag`, `SONARQUBE_CLI_PROFILE env`, a project file's absolute path, or `active profile`. */
+  selectedBy?: string;
 };
 
 export class ResolvedAuth {
@@ -97,6 +106,7 @@ export class ResolvedAuth {
   readonly connectionType: 'cloud' | 'on-premise';
   readonly source: ResolvedAuthSource;
   readonly profileName?: string;
+  readonly selectedBy?: string;
 
   constructor(init: ResolvedAuthInit) {
     this.token = init.token;
@@ -105,6 +115,7 @@ export class ResolvedAuth {
     this.connectionType = init.connectionType;
     this.source = init.source;
     this.profileName = init.profileName;
+    this.selectedBy = init.selectedBy;
   }
 
   comesFromEnv(): boolean {
@@ -116,11 +127,12 @@ export class ResolvedAuth {
  * Resolve authentication from env vars, CLI options, state file, or keychain.
  *
  * Priority:
- *   1. Either SONARQUBE_CLI_TOKEN + SONARQUBE_CLI_SERVER or SONARQUBE_CLI_TOKEN + SONARQUBE_CLI_ORG  → return immediately
- *   2. Partial env vars → warn + ignore both, fall back
- *   3. Active connection from state file → server + orgKey
- *   4. Keychain lookup → token
- *   5. Throw descriptive error
+ *   1. `--profile <name>`, then SONARQUBE_CLI_PROFILE → that saved profile, or an error naming the saved ones
+ *   2. SONARQUBE_CLI_TOKEN + SONARQUBE_CLI_SERVER, or SONARQUBE_CLI_TOKEN + SONARQUBE_CLI_ORG (partial: warn, ignore)
+ *   3. The saved profile for the server (and organization) a project file in this directory names
+ *      (off with --no-detect); none saved for it → step 4, as before profiles
+ *   4. The active profile
+ *   Tokens come from the keychain account of the chosen profile.
  */
 export interface ResolveAuthOptions {
   /** Suppress the "partial env vars" warning. */
@@ -145,7 +157,14 @@ export class AuthResolver {
     return this.memo;
   }
 
+  /** Why resolution returned null: an unknown or tokenless `--profile`. */
+  unresolvedReason?: CommandFailedError;
+
   private async resolveOnce(options: ResolveAuthOptions): Promise<ResolvedAuth | null> {
+    const selection = selectedProfile();
+    if (selection) {
+      return await this.resolveSelectedProfile(selection, options);
+    }
     const envAuth = this.resolveFromEnv(options);
     if (envAuth) {
       await resolveTelemetryIdentity(envAuth).catch((err: unknown) => {
@@ -153,7 +172,49 @@ export class AuthResolver {
       });
       return envAuth;
     }
-    return await this.resolveFromState();
+    return await this.resolveFromState(options);
+  }
+
+  // Unknown profile or missing token: null plus a reason, never a throw, so `auth login --profile new`
+  // and the startup flag lookup that shares this memo still run.
+  private async resolveSelectedProfile(
+    selection: ProfileSelection,
+    options: ResolveAuthOptions,
+  ): Promise<ResolvedAuth | null> {
+    const state = loadState();
+    const connection = findConnectionByName(state, selection.name);
+    if (!connection) {
+      const names = state.auth.connections.map((c) => c.name);
+      this.unresolvedReason = new CommandFailedError(`Profile '${selection.name}' not found.`, {
+        exitCode: 2,
+        remediationHint:
+          names.length > 0
+            ? `Available: ${names.join(', ')}`
+            : `Run 'sonar auth login --profile ${selection.name}'.`,
+      });
+      return null;
+    }
+    const auth = await this.authFromConnection(connection, selection.source);
+    if (!auth) {
+      this.unresolvedReason = new CommandFailedError(
+        `Profile '${selection.name}' has no saved token.`,
+        { remediationHint: `Run 'sonar auth login --profile ${selection.name}'.` },
+      );
+      return null;
+    }
+    if (!options.silent) {
+      await this.warnIfProjectPointsElsewhere(auth, options.console);
+    }
+    return auth;
+  }
+
+  private async warnIfProjectPointsElsewhere(auth: ResolvedAuth, console?: Console): Promise<void> {
+    const project = await discoverProjectConnection(console);
+    if (project && !projectMatchesConnection(project, auth)) {
+      console?.warn(
+        `Using profile '${auth.profileName}' (${auth.serverUrl}), but ${project.file} points to ${project.serverUrl}.`,
+      );
+    }
   }
 
   private resolveFromEnv(options: ResolveAuthOptions): ResolvedAuth | null {
@@ -207,24 +268,41 @@ export class AuthResolver {
     return null;
   }
 
-  private async resolveFromState(): Promise<ResolvedAuth | null> {
+  private async resolveFromState(options: ResolveAuthOptions): Promise<ResolvedAuth | null> {
     // Let a corrupt-state read throw here so the user sees the real error
     // instead of a misleading "not authenticated".
     const state = loadState();
-    const active = getActiveConnection(state);
-    if (!active) {
-      return null;
+    if (state.auth.connections.length > 0 && !profileDetectionDisabled()) {
+      const project = await discoverProjectConnection(options.console);
+      if (project) {
+        const candidates = state.auth.connections.filter((c) =>
+          projectMatchesConnection(project, c),
+        );
+        const chosen =
+          candidates.find((c) => c.id === state.auth.activeConnectionId) ?? candidates.at(0);
+        if (chosen) {
+          return await this.authFromConnection(chosen, project.file);
+        }
+        // No profile for that server: behave as before profiles (active profile); `auth status` notes the mismatch.
+        logger.debug(`${project.file} points to ${project.serverUrl}; no profile saved for it.`);
+      }
     }
-    const connection = { serverUrl: active.serverUrl, orgKey: active.orgKey, type: active.type };
+    const active = getActiveConnection(state);
+    return active ? await this.authFromConnection(active, ACTIVE_PROFILE_SOURCE) : null;
+  }
 
-    const serverUrl = connection.serverUrl;
+  private async authFromConnection(
+    active: AuthConnection,
+    selectedBy: string,
+  ): Promise<ResolvedAuth | null> {
+    const serverUrl = active.serverUrl;
     if (!serverUrl) {
       return null;
     }
     assertValidServerUrl(serverUrl, "Run 'sonar auth logout', then 'sonar auth login'.");
 
-    const orgKey = connection.orgKey;
-    const connectionType = connection.type;
+    const orgKey = active.orgKey;
+    const connectionType = active.type;
 
     if (connectionType === 'cloud') {
       assertValidCloudServerUrl(
@@ -237,7 +315,6 @@ export class AuthResolver {
       return null;
     }
 
-    // Look up token in keychain
     const token = await getToken(active);
     if (token) {
       return new ResolvedAuth({
@@ -247,10 +324,37 @@ export class AuthResolver {
         connectionType,
         source: 'state',
         profileName: active.name,
+        selectedBy,
       });
     }
     return null;
   }
+}
+
+export const ACTIVE_PROFILE_SOURCE = 'active profile';
+
+interface ProjectConnection {
+  serverUrl: string;
+  organization?: string;
+  /** Absolute path of the file that named the server. */
+  file: string;
+}
+
+/** Server and organization the project files in the working directory name; never reads auth. */
+async function discoverProjectConnection(console?: Console): Promise<ProjectConnection | null> {
+  // Imported lazily: project discovery pulls in modules that import this resolver.
+  const { discoverConnectionFromConfig } = await import('@/core/project-discovery/project-info.ts');
+  return await discoverConnectionFromConfig(console);
+}
+
+function projectMatchesConnection(
+  project: ProjectConnection,
+  connection: { serverUrl: string; orgKey?: string },
+): boolean {
+  return (
+    normalizeServerUrl(project.serverUrl) === normalizeServerUrl(connection.serverUrl) &&
+    (project.organization === undefined || project.organization === connection.orgKey)
+  );
 }
 
 /** No-op resolver for disabled invocation contexts (never reads env, state, or keychain). */

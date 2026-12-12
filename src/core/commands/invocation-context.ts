@@ -20,6 +20,7 @@
 
 import { NullAuthResolver, type ResolvedAuth } from '@/core/auth/auth-resolver.ts';
 import { type CliRuntime, createCliRuntime } from '@/core/commands/cli-runtime.ts';
+import type { CommandFailedError } from '@/core/commands/command-error.ts';
 import { type LifecycleState, STABLE_LIFECYCLE } from '@/core/commands/stage.ts';
 import logger from '@/core/observability/logger.ts';
 import { okAsync, type ResultAsync } from '@/core/result.ts';
@@ -144,6 +145,11 @@ export class CommandInvocationContext {
    */
   resolveAuth(options?: { silent?: boolean }): ResultAsync<ResolvedAuth | null, Error> {
     return this.runtime.authResolver.resolveAuth(options);
+  }
+
+  /** Why `resolveAuth` gave null, when the resolver knows (an unknown `--profile`, a project server with no profile). */
+  unresolvedAuthReason(): CommandFailedError | undefined {
+    return this.runtime.authResolver.unresolvedReason;
   }
 
   /**

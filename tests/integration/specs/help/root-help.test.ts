@@ -84,6 +84,8 @@ function getExpectedRootHelp(): string {
     '',
     '  OPTIONS',
     '    -h, --help                   Display help',
+    '    --no-detect                  Do not pick the profile from project files',
+    '    --profile <name>             Use this saved profile (sonar auth list)',
     '    -v, --version                Show current version',
     '',
     '  Run sonar <command> --help for options and examples.',
