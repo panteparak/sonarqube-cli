@@ -19,7 +19,9 @@ LAYERS = [
     ("src/core/launch-darkly/flags-resolver.ts", "runtime"),
 ]
 RUNTIME_FILES = {"cli-runtime.ts", "invocation-context.ts", "sonar-command.ts"}
-IMPORT = re.compile(r"""import\s+(?:type\s+)?[^'";]*?from\s+['"]([^'"]+)['"]""", re.S)
+IMPORT = re.compile(
+    r"""import\s+(?:type\s+)?[^'";]*?from\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)""", re.S
+)
 EXPORT = re.compile(r"^export\s+(?:async\s+)?(?:function|class|const|interface|type)\s+(\w+)", re.M)
 
 
@@ -59,8 +61,8 @@ for path in files:
         "data": {"exports": sorted(set(EXPORT.findall(text)))},
         "evidence": [{"kind": "file", "source": path}],
     }
-    for spec in sorted(set(IMPORT.findall(text))):
-        target = resolve(spec, path)
+    targets = {resolve(a or b, path) for a, b in IMPORT.findall(text)}
+    for target in sorted(t for t in targets if t):
         if target in present and target != path:
             relationships.append(
                 {"id": f"imports:{path}->{target}", "kind": "imports",
