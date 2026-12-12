@@ -44,8 +44,7 @@ import {
   SQAA_INSTRUCTIONS_SUBFEATURE_ID,
 } from '../_common/features/sqaa-instructions-feature.ts';
 import {
-  buildUnixHookScript,
-  buildWindowsHookScript,
+  hookScriptContent,
   hookScriptExtension,
   resolveAgentHookScriptPath,
   SONAR_SECRETS_MARKER,
@@ -211,10 +210,7 @@ function createCopilotSecretsDetectionResources(): ResourceDeclaration[] {
       id: 'pretool-secrets-script',
       displayName: 'Copilot pre-tool-use hook script',
       targetPath: resolveCopilotHookScriptPath,
-      content: {
-        unix: buildUnixHookScript('copilot-pre-tool-use'),
-        windows: buildWindowsHookScript('copilot-pre-tool-use'),
-      },
+      content: hookScriptContent('copilot-pre-tool-use'),
       executable: true,
     }),
     jsonPatch({
@@ -235,10 +231,7 @@ function createCopilotSecretsDetectionResources(): ResourceDeclaration[] {
       id: 'prompt-secrets-script',
       displayName: 'Copilot prompt secrets hook script',
       targetPath: resolvePromptSecretsHookScriptPath,
-      content: {
-        unix: buildUnixHookScript('agent-secrets-masking --agent copilot'),
-        windows: buildWindowsHookScript('agent-secrets-masking --agent copilot'),
-      },
+      content: hookScriptContent('agent-secrets-masking --agent copilot'),
       executable: true,
     }),
     jsonPatch({

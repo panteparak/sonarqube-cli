@@ -77,6 +77,8 @@ export interface McpServerOptions {
   containerNetwork?: string;
   containerAddHost?: string;
   containerServerUrl?: string;
+  /** Saved profile the MCP server always uses (`sonar integrate --profile`). */
+  profile?: string;
 }
 
 export type McpServerContext =
@@ -115,6 +117,10 @@ export function getMcpConfig(
 
   if (options.toolsets) {
     args.push('--toolsets', options.toolsets);
+  }
+
+  if (options.profile) {
+    args.push('--profile', options.profile);
   }
 
   const env = mcpServerEnv();

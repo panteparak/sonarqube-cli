@@ -46,9 +46,8 @@ import {
   SQAA_INSTRUCTIONS_SUBFEATURE_ID,
 } from '../_common/features/sqaa-instructions-feature.ts';
 import {
-  buildUnixHookScript,
-  buildWindowsHookScript,
   createAgentHookEntry,
+  hookScriptContent,
   removeAgentHooks,
   resolveAgentHookScriptPath,
   upsertAgentHooks,
@@ -106,19 +105,13 @@ function createDevinSecretsDetectionResources(): ResourceDeclaration[] {
         id: 'pretool-secrets-script',
         displayName: 'Devin PreToolUse hook script',
         scriptPath: PRETOOL_SECRETS_SCRIPT_REL,
-        content: {
-          unix: buildUnixHookScript('devin-pre-tool-use'),
-          windows: buildWindowsHookScript('devin-pre-tool-use'),
-        },
+        content: hookScriptContent('devin-pre-tool-use'),
       },
       {
         id: 'prompt-secrets-script',
         displayName: 'Devin UserPromptSubmit hook script',
         scriptPath: PROMPT_SECRETS_SCRIPT_REL,
-        content: {
-          unix: buildUnixHookScript('devin-prompt-submit'),
-          windows: buildWindowsHookScript('devin-prompt-submit'),
-        },
+        content: hookScriptContent('devin-prompt-submit'),
       },
     ],
     hookEntries: [
@@ -149,10 +142,7 @@ function createSqaaHookSubfeature(): SubfeatureDeclaration<DevinIntegrationOptio
         displayName: 'Devin PostToolUse hook script',
         targetPath: (context) =>
           resolveAgentHookScriptPath(devinHookContext(context), '', POSTTOOL_SQAA_SCRIPT_REL),
-        content: {
-          unix: buildUnixHookScript('devin-post-tool-use'),
-          windows: buildWindowsHookScript('devin-post-tool-use'),
-        },
+        content: hookScriptContent('devin-post-tool-use'),
         executable: true,
       }),
       jsonPatch({
@@ -183,10 +173,7 @@ function createCagSubagentScriptResource(): ResourceDeclaration {
     displayName: 'Devin subagent hook script',
     targetPath: (context) =>
       resolveAgentHookScriptPath(devinHookContext(context), '', SUBAGENT_START_SCRIPT_REL),
-    content: {
-      unix: buildUnixHookScript('devin-subagent-start'),
-      windows: buildWindowsHookScript('devin-subagent-start'),
-    },
+    content: hookScriptContent('devin-subagent-start'),
     executable: true,
   });
 }

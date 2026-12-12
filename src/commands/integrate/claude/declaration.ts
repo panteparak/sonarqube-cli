@@ -51,9 +51,8 @@ import {
   SQAA_INSTRUCTIONS_SUBFEATURE_ID,
 } from '../_common/features/sqaa-instructions-feature.ts';
 import {
-  buildUnixHookScript,
-  buildWindowsHookScript,
   createAgentHookEntry,
+  hookScriptContent,
   removeAgentHooks,
   resolveAgentHookScriptPath,
   upsertAgentHooks,
@@ -105,10 +104,7 @@ const claudePostToolUseDispatchResources = createPostToolUseDispatchResources({
   marker: 'sonar-sqaa',
   scriptPath: 'sonar-sqaa/build-scripts/posttool-sqaa',
   scriptDisplayName: 'Claude PostToolUse hook script',
-  scriptContent: {
-    unix: buildUnixHookScript('claude-post-tool-use'),
-    windows: buildWindowsHookScript('claude-post-tool-use'),
-  },
+  scriptContent: hookScriptContent('claude-post-tool-use'),
   settingsPath: resolveClaudeSettingsPath,
   subfeatures: [sqaaPostToolUseSubfeature, cagPostToolUseSubfeature],
 });
@@ -228,10 +224,7 @@ function createContextAugmentationFailureHookSubfeature(): SubfeatureDeclaration
         displayName: 'Claude PostToolUseFailure hook script',
         targetPath: (context) =>
           resolveAgentHookScriptPath(context, CLAUDE_CONFIG_DIR, POSTTOOLUSEFAILURE_SCRIPT_REL),
-        content: {
-          unix: buildUnixHookScript('claude-post-tool-use-failure'),
-          windows: buildWindowsHookScript('claude-post-tool-use-failure'),
-        },
+        content: hookScriptContent('claude-post-tool-use-failure'),
         executable: true,
       }),
       jsonPatch({
@@ -289,19 +282,13 @@ function createClaudeSecretsDetectionResources(): ResourceDeclaration[] {
         id: 'pretool-secrets-script',
         displayName: 'Claude PreToolUse hook script',
         scriptPath: PRETOOL_SCRIPT_REL,
-        content: {
-          unix: buildUnixHookScript('claude-pre-tool-use'),
-          windows: buildWindowsHookScript('claude-pre-tool-use'),
-        },
+        content: hookScriptContent('claude-pre-tool-use'),
       },
       {
         id: 'prompt-secrets-script',
         displayName: 'Claude UserPromptSubmit hook script',
         scriptPath: PROMPT_SCRIPT_REL,
-        content: {
-          unix: buildUnixHookScript('claude-prompt-submit'),
-          windows: buildWindowsHookScript('claude-prompt-submit'),
-        },
+        content: hookScriptContent('claude-prompt-submit'),
       },
     ],
     hookEntries: [

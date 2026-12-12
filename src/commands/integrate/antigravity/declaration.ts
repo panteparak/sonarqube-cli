@@ -50,7 +50,7 @@ import {
   createSqaaInstructionsSnippet,
   createSqaaInstructionsSubfeature,
 } from '../_common/features/sqaa-instructions-feature.ts';
-import { buildUnixHookScript, buildWindowsHookScript } from '../_common/hooks.ts';
+import { hookScriptContent } from '../_common/hooks.ts';
 import { sonarBeginMarker, sonarEndMarker } from '../_common/instructions-templates.ts';
 import type { IntegrateAgentOptions } from '../_common/types.ts';
 import { createVortexFeature } from '../_common/vortex.ts';
@@ -168,10 +168,7 @@ function createAntigravitySecretsDetectionResources(): ResourceDeclaration[] {
       id: 'pretool-secrets-script',
       displayName: 'Antigravity PreToolUse hook script',
       targetPath: resolvePretoolSecretsScriptPath,
-      content: {
-        unix: buildUnixHookScript('antigravity-pre-tool-use'),
-        windows: buildWindowsHookScript('antigravity-pre-tool-use'),
-      },
+      content: hookScriptContent('antigravity-pre-tool-use'),
       executable: true,
     }),
     jsonPatch({

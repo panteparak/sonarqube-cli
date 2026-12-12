@@ -27,9 +27,8 @@ import type {
 import { jsonPatch, wholeFile } from '@/core/framework/features';
 
 import {
-  buildUnixHookScript,
-  buildWindowsHookScript,
   createAgentHookEntry,
+  hookScriptContent,
   removeAgentHooks,
   resolveAgentHookScriptPath,
   upsertAgentHooks,
@@ -66,10 +65,7 @@ export function createCompletionAnalysisHookSubfeature<TOptions extends Integrat
         displayName: 'Completion analysis hook script',
         targetPath: (context) =>
           resolveAgentHookScriptPath(resolveContext(context), configDir, STOP_SCRIPT_REL),
-        content: {
-          unix: buildUnixHookScript(`agent-stop --agent ${agent}`),
-          windows: buildWindowsHookScript(`agent-stop --agent ${agent}`),
-        },
+        content: hookScriptContent(`agent-stop --agent ${agent}`),
         executable: true,
       }),
       hookConfigResource ??

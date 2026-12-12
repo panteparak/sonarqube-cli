@@ -24,6 +24,7 @@
 // options and recorded attrs, and run the install.
 
 import type { ResolvedAuth } from '@/core/auth/auth-resolver.ts';
+import { PROFILE_FLAG_SOURCE, selectedProfile } from '@/core/auth/profile-selection.ts';
 import type { CommandInvocationContext } from '@/core/commands/invocation-context.ts';
 import { installIntegration } from '@/core/framework/features';
 
@@ -31,6 +32,7 @@ import { supportedIntegrations } from '../index.ts';
 import { resolveIntegrateInstallTarget } from './agent-integrate-prelude.ts';
 import { ensureAgentPlugin } from './agent-plugin.ts';
 import { buildRecordedIntegrationAttrs } from './context-augmentation.ts';
+import { PROFILE_ATTR } from './hooks.ts';
 import { recordIntegrationConfigured } from './integrate-telemetry.ts';
 import { warnIfMcpRuntimeUnavailable } from './mcp-runtime-warning.ts';
 import type { IntegrateAgentOptions } from './types.ts';
@@ -67,6 +69,10 @@ export async function finalizeAgentInstall<TOptions extends IntegrateAgentOption
     orgKey: auth.orgKey,
     contextAugmentation: vortex,
   });
+  const profile = selectedProfile();
+  if (profile?.source === PROFILE_FLAG_SOURCE) {
+    attrs[PROFILE_ATTR] = profile.name;
+  }
   await installIntegration({
     registry: supportedIntegrations,
     integrationId: params.integrationId,

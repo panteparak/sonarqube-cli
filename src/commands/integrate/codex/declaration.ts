@@ -44,9 +44,8 @@ import {
   SQAA_INSTRUCTIONS_SUBFEATURE_ID,
 } from '../_common/features/sqaa-instructions-feature.ts';
 import {
-  buildUnixHookScript,
-  buildWindowsHookScript,
   createAgentHookEntry,
+  hookScriptContent,
   removeAgentHooks,
   resolveAgentHookScriptPath,
   upsertAgentHooks,
@@ -165,10 +164,7 @@ function createSqaaPostToolUseHookSubfeature(): SubfeatureDeclaration<CodexInteg
         displayName: 'Codex PostToolUse hook script',
         targetPath: (context) =>
           resolveAgentHookScriptPath(context, CODEX_CONFIG_DIR, POSTTOOL_SQAA_SCRIPT_REL),
-        content: {
-          unix: buildUnixHookScript('codex-post-tool-use'),
-          windows: buildWindowsHookScript('codex-post-tool-use'),
-        },
+        content: hookScriptContent('codex-post-tool-use'),
         executable: true,
       }),
       jsonPatch({
@@ -222,19 +218,13 @@ function createCodexSecretsDetectionResources(): ResourceDeclaration[] {
         id: 'posttool-secrets-script',
         displayName: 'Codex PostToolUse secrets hook script',
         scriptPath: POSTTOOL_SECRETS_SCRIPT_REL,
-        content: {
-          unix: buildUnixHookScript('agent-secrets-masking --agent codex'),
-          windows: buildWindowsHookScript('agent-secrets-masking --agent codex'),
-        },
+        content: hookScriptContent('agent-secrets-masking --agent codex'),
       },
       {
         id: 'prompt-secrets-script',
         displayName: 'Codex UserPromptSubmit hook script',
         scriptPath: PROMPT_SCRIPT_REL,
-        content: {
-          unix: buildUnixHookScript('codex-prompt-submit'),
-          windows: buildWindowsHookScript('codex-prompt-submit'),
-        },
+        content: hookScriptContent('codex-prompt-submit'),
       },
     ],
     hookEntries: [

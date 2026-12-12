@@ -23,8 +23,10 @@
 import { join } from 'node:path';
 
 import type { IntegrationContext } from '@/core/framework/features';
+import type { WholeFileContent } from '@/core/framework/resources/whole-file.ts';
 import { PROJECT_KEY_SAFE_PATTERN } from '@/core/project-key.ts';
 
+import { getOptionalStringAttr } from './attrs.ts';
 import type { HookCommand, HookConfig, HooksDocument, ManagedHookEntry } from './types.ts';
 
 export const SONAR_SECRETS_MARKER = 'sonar-secrets';
@@ -47,6 +49,23 @@ export function buildWindowsHookScript(subcommand: string): string {
 
 function sonarHookCommand(subcommand: string): string {
   return `sonar hook ${subcommand}`;
+}
+
+/** Recorded by `sonar integrate <agent> --profile <name>`; read back by hook scripts and the MCP config. */
+export const PROFILE_ATTR = 'profile';
+
+/**
+ * Hook script running `sonar hook <subcommand>`, with `--profile <name>` when the integration was
+ * set up with one, so the agent always uses that profile. Names are validated (`[A-Za-z0-9._-]`).
+ */
+export function hookScriptContent(subcommand: string): WholeFileContent {
+  return (context) => {
+    const profile = getOptionalStringAttr(context, PROFILE_ATTR);
+    const command = profile ? `${subcommand} --profile ${profile}` : subcommand;
+    return process.platform === 'win32'
+      ? buildWindowsHookScript(command)
+      : buildUnixHookScript(command);
+  };
 }
 
 // ---------------------------------------------------------------------------
