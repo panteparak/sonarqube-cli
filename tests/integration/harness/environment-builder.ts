@@ -54,6 +54,7 @@ import { SONAR_CONTEXT_AUGMENTATION_VERSION } from '@/core/host/install/signatur
 import { generateKeychainAccount } from '@/core/host/keychain.ts';
 import { canonicalizePath } from '@/core/io/fs-utils.ts';
 import { parseProperties, setProperty } from '@/core/io/properties.ts';
+import { profileNameFor } from '@/core/state/profile-name.ts';
 import type {
   CliState,
   InstalledIntegration,
@@ -630,7 +631,7 @@ export class EnvironmentBuilder {
       state.auth.connections = [
         {
           id: connectionId,
-          name: 'default',
+          name: profileNameFor(this.activeConnectionUrl, this.activeConnectionOrgKey),
           type: this.activeConnectionType,
           serverUrl: this.activeConnectionUrl,
           orgKey: this.activeConnectionOrgKey,

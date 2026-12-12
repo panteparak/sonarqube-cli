@@ -34,6 +34,7 @@ import logger from '@/core/observability/logger.ts';
 
 import { version as VERSION } from '../../../package.json';
 import { getCliDir as resolveCliDir } from '../config-constants.ts';
+import { LEGACY_DEFAULT_NAME, profileNameFor, uniqueProfileName } from './profile-name.ts';
 import {
   type CliState,
   getDefaultState,
@@ -81,21 +82,72 @@ function migrateState(raw: Record<string, unknown>): CliState {
   // Strip legacy fields that older state files may still contain
   const connections = (raw.auth as Record<string, unknown>).connections;
   if (Array.isArray(connections)) {
-    const names = new Set<string>();
     for (const conn of connections as Record<string, unknown>[]) {
       delete conn.keystoreKey;
-      // Connections saved before profiles have no name; the first becomes `default`.
-      let name = typeof conn.name === 'string' && conn.name ? conn.name : 'default';
-      let suffix = 2;
-      while (names.has(name)) {
-        name = `default-${suffix}`;
-        suffix++;
-      }
-      conn.name = name;
-      names.add(name);
     }
+    migrateProfileNames(raw);
   }
   return raw as unknown as CliState;
+}
+
+// Same key as PROFILE_ATTR in commands/integrate/_common/hooks.ts.
+const INTEGRATION_PROFILE_ATTR = 'profile';
+
+/**
+ * Names unnamed profiles after their server and, while `auth.profileRenames` is absent,
+ * renames `default` / `default-<n>` the same way. Old names stay in `profileRenames` so hooks
+ * and MCP configs written with `--profile default` keep working; a `default` the user picks
+ * later sets `profileRenames` first (`markExplicitProfileName`), so it is never renamed.
+ */
+function migrateProfileNames(raw: Record<string, unknown>): void {
+  const auth = raw.auth as Record<string, unknown>;
+  const connections = auth.connections as Record<string, unknown>[];
+  const firstRun = auth.profileRenames === undefined;
+  const renames = { ...(auth.profileRenames as Record<string, string> | undefined) };
+  const named = (conn: Record<string, unknown>): conn is { name: string } =>
+    typeof conn.name === 'string' && conn.name !== '';
+  const needsName = (conn: Record<string, unknown>) =>
+    !named(conn) || (firstRun && LEGACY_DEFAULT_NAME.test(conn.name));
+
+  const taken = new Set<string>();
+  for (const conn of connections) {
+    if (needsName(conn)) continue;
+    const name = uniqueProfileName((conn as { name: string }).name, (n) => taken.has(n));
+    conn.name = name;
+    taken.add(name);
+  }
+  const renamedNow: Record<string, string> = {};
+  for (const conn of connections) {
+    if (!needsName(conn)) continue;
+    const base = profileNameFor(
+      typeof conn.serverUrl === 'string' ? conn.serverUrl : '',
+      conn.orgKey as string | undefined,
+    );
+    const name = uniqueProfileName(base, (n) => taken.has(n));
+    if (named(conn)) renamedNow[conn.name] = name;
+    conn.name = name;
+    taken.add(name);
+  }
+  Object.assign(renames, renamedNow);
+  if (Object.keys(renames).length > 0) auth.profileRenames = renames;
+  renameIntegrationProfileAttrs(raw, renamedNow);
+}
+
+function renameIntegrationProfileAttrs(
+  raw: Record<string, unknown>,
+  renamed: Record<string, string>,
+): void {
+  if (Object.keys(renamed).length === 0) return;
+  const integrations = raw.integrations as
+    { installed?: { features?: { attrs?: Record<string, unknown> }[] }[] } | undefined;
+  for (const integration of integrations?.installed ?? []) {
+    for (const { attrs } of integration.features ?? []) {
+      const value = attrs?.[INTEGRATION_PROFILE_ATTR];
+      if (attrs && typeof value === 'string' && renamed[value]) {
+        attrs[INTEGRATION_PROFILE_ATTR] = renamed[value];
+      }
+    }
+  }
 }
 
 /** Env-var auth no longer writes connections; drop legacy environment-only entries. */

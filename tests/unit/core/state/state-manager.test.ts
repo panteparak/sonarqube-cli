@@ -38,6 +38,7 @@ import {
   addOrUpdateConnection,
   authMatchesConnection,
   findConnectionByName,
+  findProfile,
   generateConnectionId,
   loginTarget,
   removeConnection,
@@ -201,7 +202,7 @@ describe('State Manager', () => {
   });
 
   describe('profiles', () => {
-    it('a login without a profile replaces the default profile and keeps its id', () => {
+    it('a login without a profile to a new server adds a profile named after that server', () => {
       const state = getDefaultState('0.2.61');
 
       const conn1 = addOrUpdateConnection(state, 'https://sonarcloud.io', 'cloud', {
@@ -210,15 +211,40 @@ describe('State Manager', () => {
       });
       const conn2 = addOrUpdateConnection(state, 'https://sonar.company.com', 'on-premise');
 
-      expect(state.auth.connections).toHaveLength(1);
-      expect(state.auth.connections[0]).toMatchObject({
-        name: 'default',
-        serverUrl: 'https://sonar.company.com',
-        type: 'on-premise',
-      });
-      expect(conn2.id).toBe(conn1.id);
+      expect(state.auth.connections.map((c) => c.name)).toEqual([
+        'my-org.sonarcloud.io',
+        'sonar.company.com',
+      ]);
+      expect(conn2.id).not.toBe(conn1.id);
       expect(state.auth.activeConnectionId).toBe(conn2.id);
       expect(state.auth.isAuthenticated).toBe(true);
+    });
+
+    it('a server name already used by another profile gets a suffix', () => {
+      const state = getDefaultState('0.2.61');
+      addOrUpdateConnection(state, 'https://a.example.com', 'on-premise', {
+        name: 'sonar.company.com',
+      });
+
+      expect(loginTarget(state, 'https://sonar.company.com', undefined, undefined).name).toBe(
+        'sonar.company.com-2',
+      );
+    });
+
+    it('a login that names a profile default marks it so the migration keeps it', () => {
+      const state = getDefaultState('0.2.61');
+      addOrUpdateConnection(state, 'https://sonar.company.com', 'on-premise', { name: 'default' });
+
+      expect(state.auth.profileRenames).toEqual({});
+    });
+
+    it('findProfile follows a name the profile-name migration replaced', () => {
+      const state = getDefaultState('0.2.61');
+      addOrUpdateConnection(state, 'https://sonar.company.com', 'on-premise');
+      state.auth.profileRenames = { default: 'sonar.company.com' };
+
+      expect(findProfile(state, 'default')?.name).toBe('sonar.company.com');
+      expect(findConnectionByName(state, 'default')).toBeUndefined();
     });
 
     it('named profiles coexist and the last login becomes active', () => {
@@ -276,7 +302,7 @@ describe('State Manager', () => {
         serverUrl: 'https://sonar.company.com',
       });
       expect(loginTarget(state, 'https://other.example.com', undefined, undefined).name).toBe(
-        'default',
+        'other.example.com',
       );
     });
   });
@@ -544,26 +570,101 @@ describe('loadState: migration', () => {
     expect(state.auth.connections[0]).not.toHaveProperty('envOnly');
   });
 
-  it('names connections saved before profiles: first is default, duplicates get a suffix', () => {
+  const legacyConn = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    type: 'on-premise',
+    serverUrl: `https://${id}.example.com`,
+    authenticatedAt: '2026-01-01T00:00:00.000Z',
+    ...extra,
+  });
+
+  const writeRaw = (mutate: (raw: Record<string, unknown>) => void) => {
     const raw = getDefaultState('0.1.0') as unknown as Record<string, unknown>;
-    const conn = (id: string, extra: Record<string, unknown> = {}) => ({
-      id,
-      type: 'on-premise',
-      serverUrl: `https://${id}.example.com`,
-      authenticatedAt: '2026-01-01T00:00:00.000Z',
-      ...extra,
-    });
-    raw.auth = {
-      isAuthenticated: true,
-      activeConnectionId: 'a',
-      connections: [conn('a'), conn('b', { name: 'work' }), conn('c')],
-    };
+    mutate(raw);
     mkdirSync(testCliDir, { recursive: true });
     writeFileSync(testStateFile, JSON.stringify(raw), 'utf-8');
+  };
+
+  it('names connections saved before profiles after their server; duplicates get a suffix', () => {
+    writeRaw((raw) => {
+      raw.auth = {
+        isAuthenticated: true,
+        activeConnectionId: 'a',
+        connections: [
+          legacyConn('a'),
+          legacyConn('b', { name: 'work' }),
+          legacyConn('c', { serverUrl: 'https://a.example.com' }),
+        ],
+      };
+    });
 
     const state = loadState('0.1.0');
 
-    expect(state.auth.connections.map((c) => c.name)).toEqual(['default', 'work', 'default-2']);
+    expect(state.auth.connections.map((c) => c.name)).toEqual([
+      'a.example.com',
+      'work',
+      'a.example.com-2',
+    ]);
+  });
+
+  it('renames default profiles once, keeps the old names as aliases and updates integration attrs', () => {
+    writeRaw((raw) => {
+      raw.auth = {
+        isAuthenticated: true,
+        activeConnectionId: 'a',
+        connections: [
+          legacyConn('a', { name: 'default' }),
+          legacyConn('b', {
+            name: 'default-2',
+            type: 'cloud',
+            serverUrl: 'https://sonarcloud.io',
+            orgKey: 'oss',
+          }),
+          legacyConn('c', { name: 'work' }),
+        ],
+      };
+      raw.integrations = {
+        installed: [{ features: [{ featureId: 'hooks', attrs: { profile: 'default' } }] }],
+      };
+    });
+
+    const state = loadState('0.1.0');
+
+    expect(state.auth.connections.map((c) => c.name)).toEqual([
+      'a.example.com',
+      'oss.sonarcloud.io',
+      'work',
+    ]);
+    expect(state.auth.profileRenames).toEqual({
+      default: 'a.example.com',
+      'default-2': 'oss.sonarcloud.io',
+    });
+    expect(state.integrations.installed[0]?.features[0]?.attrs?.profile).toBe('a.example.com');
+  });
+
+  it('writes no profileRenames when nothing was renamed', () => {
+    writeRaw((raw) => {
+      raw.auth = {
+        isAuthenticated: true,
+        activeConnectionId: 'a',
+        connections: [legacyConn('a', { name: 'work' })],
+      };
+    });
+
+    expect(loadState('0.1.0').auth).not.toHaveProperty('profileRenames');
+  });
+
+  it('keeps a profile renamed back to default after the migration ran', () => {
+    writeRaw((raw) => {
+      raw.auth = {
+        isAuthenticated: true,
+        activeConnectionId: 'a',
+        connections: [legacyConn('a', { name: 'default' })],
+        profileRenames: { default: 'a.example.com' },
+      };
+    });
+
+    expect(loadState('0.1.0').auth.connections[0]?.name).toBe('default');
   });
 
   it('adopts a legacy tools entry whose binary is still on disk', () => {

@@ -178,7 +178,7 @@ sonar auth rename corp-a client-a
 sonar auth logout --profile oss
 ```
 
-A login without `--profile` updates the profile already saved for that server, or the `default` profile.
+A login without `--profile` updates the profile already saved for that server, or creates one named after the server: its hostname (`sonar.corp-a.com`, `sonar.local-9000` for a non-default port), or `<org>.sonarcloud.io` for SonarQube Cloud. Profiles an earlier build named `default` are renamed the same way; the old name still works with `--profile`.
 
 Every command picks the profile in this order:
 
