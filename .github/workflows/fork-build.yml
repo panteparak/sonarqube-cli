@@ -1,0 +1,73 @@
+name: Fork build
+
+# Upstream build.yml needs SonarSource runners and Vault; this one runs the same checks on GitHub-hosted runners.
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    if: github.repository == 'panteparak/sonarqube-cli'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: .github/fork/use-public-npm.sh
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run format:check
+      - run: bun run lint
+      - run: bun run test:unit
+
+  integration:
+    if: github.repository == 'panteparak/sonarqube-cli'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: .github/fork/use-public-npm.sh
+      - run: bun install --frozen-lockfile
+      - run: bun run pretest:integration
+      - run: bash .github/actions/run-integration-and-e2e/run-integration-scope.sh
+        env:
+          INTEGRATION_SHARD_INDEX: ${{ matrix.shard }}
+          INTEGRATION_SHARD_TOTAL: '4'
+          USE_COVERAGE: '0'
+
+  binaries:
+    if: github.repository == 'panteparak/sonarqube-cli'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: bun-linux-x64, name: sonar-linux-x64 }
+          - { os: ubuntu-24.04-arm, target: bun-linux-arm64, name: sonar-linux-arm64 }
+          - { os: macos-latest, target: bun-darwin-arm64, name: sonar-macos-arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: .github/fork/use-public-npm.sh
+      - run: bun install --frozen-lockfile
+      - run: bun build-scripts/build-binary.ts
+        env:
+          SONARQUBE_CLI_TARGET: ${{ matrix.target }}
+          SONARQUBE_CLI_OUTFILE: dist/${{ matrix.name }}
+      - run: ./dist/${{ matrix.name }} --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ matrix.name }}
