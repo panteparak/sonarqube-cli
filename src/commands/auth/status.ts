@@ -505,7 +505,9 @@ export async function authStatus(
 
   const unresolved = ctx.unresolvedAuthReason();
   if (!auth && unresolved) {
-    displayNotAuthenticated(console, authStatusFormat);
+    if (authStatusFormat === 'json') {
+      displayNotAuthenticated(console, authStatusFormat);
+    }
     failAuthStatus(authStatusFormat, unresolved);
     return;
   }
