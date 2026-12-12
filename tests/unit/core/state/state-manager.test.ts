@@ -37,7 +37,9 @@ import { getDefaultState } from '@/core/state/state.ts';
 import {
   addOrUpdateConnection,
   authMatchesConnection,
+  findConnectionByName,
   generateConnectionId,
+  loginTarget,
   removeConnection,
 } from '@/core/state/state-manager.ts';
 import {
@@ -92,6 +94,7 @@ function serverAuth(token: string): ResolvedAuth {
 function cloudConn(overrides: Partial<AuthConnection> = {}): AuthConnection {
   return {
     id: 'conn-cloud',
+    name: 'default',
     type: 'cloud',
     serverUrl: 'https://sonarcloud.io',
     orgKey: 'my-org',
@@ -123,6 +126,7 @@ describe('State Manager', () => {
     it('should ignore org key for on-premise connections', () => {
       const conn: AuthConnection = {
         id: 'c',
+        name: 'default',
         type: 'on-premise',
         serverUrl: 'https://sq.example.com',
         authenticatedAt: '2026-01-01T00:00:00.000Z',
@@ -196,38 +200,84 @@ describe('State Manager', () => {
     });
   });
 
-  describe('single connection support', () => {
-    it('replaces existing connection when a different server is added', () => {
+  describe('profiles', () => {
+    it('a login without a profile replaces the default profile and keeps its id', () => {
       const state = getDefaultState('0.2.61');
 
       const conn1 = addOrUpdateConnection(state, 'https://sonarcloud.io', 'cloud', {
         orgKey: 'my-org',
         region: 'eu',
       });
-      expect(state.auth.connections).toHaveLength(1);
-      expect(state.auth.isAuthenticated).toBe(true);
-
-      // cloud → on-premise
       const conn2 = addOrUpdateConnection(state, 'https://sonar.company.com', 'on-premise');
 
       expect(state.auth.connections).toHaveLength(1);
-      expect(state.auth.connections[0].serverUrl).toBe('https://sonar.company.com');
-      expect(state.auth.connections[0].type).toBe('on-premise');
+      expect(state.auth.connections[0]).toMatchObject({
+        name: 'default',
+        serverUrl: 'https://sonar.company.com',
+        type: 'on-premise',
+      });
+      expect(conn2.id).toBe(conn1.id);
       expect(state.auth.activeConnectionId).toBe(conn2.id);
       expect(state.auth.isAuthenticated).toBe(true);
-      expect(conn1.id).not.toBe(conn2.id);
+    });
 
-      // on-premise → cloud
-      const conn3 = addOrUpdateConnection(state, 'https://sonarcloud.io', 'cloud', {
-        orgKey: 'sonarsource',
-        region: 'us',
+    it('named profiles coexist and the last login becomes active', () => {
+      const state = getDefaultState('0.2.61');
+
+      const work = addOrUpdateConnection(state, 'https://sonar.company.com', 'on-premise', {
+        name: 'work',
+      });
+      const oss = addOrUpdateConnection(state, 'https://sonarcloud.io', 'cloud', {
+        orgKey: 'oss',
+        name: 'oss',
       });
 
-      expect(state.auth.connections).toHaveLength(1);
-      expect(state.auth.connections[0].type).toBe('cloud');
-      expect(state.auth.connections[0].orgKey).toBe('sonarsource');
-      expect(state.auth.activeConnectionId).toBe(conn3.id);
-      expect(state.auth.isAuthenticated).toBe(true);
+      expect(state.auth.connections.map((c) => c.name)).toEqual(['work', 'oss']);
+      expect(work.id).not.toBe(oss.id);
+      expect(state.auth.activeConnectionId).toBe(oss.id);
+    });
+
+    it('a login without a profile updates the profile already saved for that server', () => {
+      const state = getDefaultState('0.2.61');
+      addOrUpdateConnection(state, 'https://sonar.company.com/', 'on-premise', { name: 'work' });
+      addOrUpdateConnection(state, 'https://sonarcloud.io', 'cloud', {
+        orgKey: 'oss',
+        name: 'oss',
+      });
+
+      addOrUpdateConnection(state, 'https://sonar.company.com', 'on-premise', { tokenName: 't2' });
+
+      expect(state.auth.connections.map((c) => c.name)).toEqual(['oss', 'work']);
+      expect(findConnectionByName(state, 'work')?.tokenName).toBe('t2');
+    });
+
+    it('two profiles on the same server and organization get distinct ids', () => {
+      const state = getDefaultState('0.2.61');
+      const admin = addOrUpdateConnection(state, 'https://sonar.company.com', 'on-premise', {
+        name: 'admin',
+      });
+      const user = addOrUpdateConnection(state, 'https://sonar.company.com', 'on-premise', {
+        name: 'user',
+      });
+
+      expect(admin.id).not.toBe(user.id);
+      expect(state.auth.connections).toHaveLength(2);
+    });
+
+    it('loginTarget names the profile and id a login will write', () => {
+      const state = getDefaultState('0.2.61');
+      const work = addOrUpdateConnection(state, 'https://sonar.company.com', 'on-premise', {
+        name: 'work',
+      });
+
+      expect(loginTarget(state, 'https://sonar.company.com', undefined, undefined)).toEqual({
+        id: work.id,
+        name: 'work',
+        serverUrl: 'https://sonar.company.com',
+      });
+      expect(loginTarget(state, 'https://other.example.com', undefined, undefined).name).toBe(
+        'default',
+      );
     });
   });
 });
@@ -492,6 +542,28 @@ describe('loadState: migration', () => {
     expect(state.auth.activeConnectionId).toBe('login-conn');
     expect(state.auth.isAuthenticated).toBe(true);
     expect(state.auth.connections[0]).not.toHaveProperty('envOnly');
+  });
+
+  it('names connections saved before profiles: first is default, duplicates get a suffix', () => {
+    const raw = getDefaultState('0.1.0') as unknown as Record<string, unknown>;
+    const conn = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      type: 'on-premise',
+      serverUrl: `https://${id}.example.com`,
+      authenticatedAt: '2026-01-01T00:00:00.000Z',
+      ...extra,
+    });
+    raw.auth = {
+      isAuthenticated: true,
+      activeConnectionId: 'a',
+      connections: [conn('a'), conn('b', { name: 'work' }), conn('c')],
+    };
+    mkdirSync(testCliDir, { recursive: true });
+    writeFileSync(testStateFile, JSON.stringify(raw), 'utf-8');
+
+    const state = loadState('0.1.0');
+
+    expect(state.auth.connections.map((c) => c.name)).toEqual(['default', 'work', 'default-2']);
   });
 
   it('adopts a legacy tools entry whose binary is still on disk', () => {

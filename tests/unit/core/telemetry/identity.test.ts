@@ -75,6 +75,7 @@ function serverAuth(token: string): ResolvedAuth {
 function cloudConn(overrides: Partial<AuthConnection> = {}): AuthConnection {
   return {
     id: 'conn-cloud',
+    name: 'default',
     type: 'cloud',
     serverUrl: 'https://sonarcloud.io',
     orgKey: 'my-org',

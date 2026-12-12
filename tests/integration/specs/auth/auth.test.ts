@@ -26,7 +26,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { ENV_ORG, ENV_SERVER, ENV_TOKEN } from '@/core/auth/auth-resolver.ts';
-import { generateKeychainAccount } from '@/core/host/keychain.ts';
+import { generateKeychainAccount, normalizeServerUrl } from '@/core/host/keychain.ts';
 
 import {
   type InteractiveSession,
@@ -163,8 +163,19 @@ function readKeychainTokens(keychainFile: string): Record<string, string> {
   }
 }
 
-function readKeychainToken(keychainFile: string, account: string): string | undefined {
-  return readKeychainTokens(keychainFile)[account];
+/** The token saved for `serverUrl`: under its profile's account, else the pre-profiles hostname account. */
+function savedToken(harness: TestHarness, serverUrl: string): string | undefined {
+  const tokens = readKeychainTokens(harness.keychainJsonFile);
+  const connections = harness.stateJsonFile.exists()
+    ? (harness.stateJsonFile.asJson().auth.connections as Array<{ id: string; serverUrl: string }>)
+    : [];
+  const connection = connections.find(
+    (c) => normalizeServerUrl(c.serverUrl) === normalizeServerUrl(serverUrl),
+  );
+  return (
+    (connection && tokens[`connection/${connection.id}`]) ??
+    tokens[generateKeychainAccount(serverUrl)]
+  );
 }
 
 describe('auth login', () => {
@@ -201,8 +212,7 @@ describe('auth login', () => {
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain('Authentication successful');
 
-      const account = generateKeychainAccount(server.baseUrl());
-      expect(readKeychainToken(harness.keychainJsonFile, account)).toBe('my-login-token');
+      expect(savedToken(harness, server.baseUrl())).toBe('my-login-token');
 
       // Verify state.json has a connection
       const state = harness.stateJsonFile.asJson();
@@ -334,12 +344,7 @@ describe('auth login', () => {
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain(`Authenticating with: ${requestedServer.baseUrl()}`);
       expect(result.stdout).not.toContain('Already authenticated on');
-      expect(
-        readKeychainToken(
-          harness.keychainJsonFile,
-          generateKeychainAccount(requestedServer.baseUrl()),
-        ),
-      ).toBe('new-token');
+      expect(savedToken(harness, requestedServer.baseUrl())).toBe('new-token');
     },
     { timeout: 15000 },
   );
@@ -436,9 +441,7 @@ describe('auth login', () => {
       }>;
       expect(connections).toHaveLength(1);
       expect(connections[0]).toMatchObject({ orgKey: 'org-b', tokenName: 'cli-browser-token' });
-      expect(
-        readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(server.baseUrl())),
-      ).toBe('stored-token');
+      expect(savedToken(harness, server.baseUrl())).toBe('stored-token');
       expect(
         server
           .getRecordedRequests()
@@ -512,9 +515,7 @@ describe('auth login', () => {
       }>;
       expect(connections).toHaveLength(1);
       expect(connections[0]).toMatchObject({ orgKey: 'org-a', tokenName: 'cli-browser-token' });
-      expect(
-        readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(server.baseUrl())),
-      ).toBe('stored-token');
+      expect(savedToken(harness, server.baseUrl())).toBe('stored-token');
     }
 
     it(
@@ -643,9 +644,7 @@ describe('auth login', () => {
           }>;
           expect(connections).toHaveLength(1);
           expect(connections[0]).toMatchObject({ orgKey: 'org-b', tokenName: 'cli-new-token' });
-          expect(
-            readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(server.baseUrl())),
-          ).toBe('new-token');
+          expect(savedToken(harness, server.baseUrl())).toBe('new-token');
           expect(revokedTokenNames(server)).toEqual(['name=cli-browser-token']);
         },
         { timeout: 15000 },
@@ -702,9 +701,7 @@ describe('auth login', () => {
       }>;
       expect(connections).toHaveLength(1);
       expect(connections[0]).toMatchObject({ orgKey: 'org-a', tokenName: 'cli-browser-token' });
-      expect(
-        readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(server.baseUrl())),
-      ).toBe('stored-token');
+      expect(savedToken(harness, server.baseUrl())).toBe('stored-token');
       expect(
         server
           .getRecordedRequests()
@@ -1035,9 +1032,7 @@ describe('auth login --with-token', () => {
     expect(result.stdout + result.stderr).not.toContain('imported-token');
     expect(result.stdout + result.stderr).not.toContain('Obtaining access token');
     expect(result.stdout + result.stderr).not.toContain('Connect to:');
-    expect(
-      readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(server.baseUrl())),
-    ).toBe('imported-token');
+    expect(savedToken(harness, server.baseUrl())).toBe('imported-token');
   });
 
   it.each([
@@ -1128,9 +1123,7 @@ describe('auth login --with-token', () => {
     );
 
     expect(result.exitCode).toBe(0);
-    expect(
-      readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(server.baseUrl())),
-    ).toBe('replacement-token');
+    expect(savedToken(harness, server.baseUrl())).toBe('replacement-token');
     const connection = harness.stateJsonFile.asJson().auth.connections[0] as {
       tokenName?: string;
       userUuid?: string;
@@ -1165,9 +1158,7 @@ describe('auth login --with-token', () => {
       .getRecordedRequests()
       .filter((request) => request.path === '/api/user_tokens/revoke');
     expect(revokes.map((request) => request.body)).toEqual(['name=browser-token-name']);
-    expect(
-      readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(server.baseUrl())),
-    ).toBe('replacement-token');
+    expect(savedToken(harness, server.baseUrl())).toBe('replacement-token');
   });
 
   it('preserves existing credentials when the supplied token is invalid', async () => {
@@ -1186,9 +1177,7 @@ describe('auth login --with-token', () => {
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('The supplied token is invalid');
     expect(result.stdout + result.stderr).not.toContain('invalid-token');
-    expect(
-      readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(server.baseUrl())),
-    ).toBe('previous-token');
+    expect(savedToken(harness, server.baseUrl())).toBe('previous-token');
     expect(harness.stateJsonFile.asJson().auth.connections[0].tokenName).toBe('browser-token-name');
   });
 
@@ -1209,9 +1198,7 @@ describe('auth login --with-token', () => {
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("You are not a member of organization 'missing-org'");
     expect(result.stdout + result.stderr).not.toContain('replacement-token');
-    expect(
-      readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(server.baseUrl())),
-    ).toBe('previous-token');
+    expect(savedToken(harness, server.baseUrl())).toBe('previous-token');
     expect(
       server.getRecordedRequests().filter((request) => request.path === '/api/user_tokens/revoke'),
     ).toHaveLength(0);
@@ -1235,9 +1222,7 @@ describe('auth login --with-token', () => {
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('Could not validate the supplied token');
     expect(result.stdout + result.stderr).not.toContain('unreachable-token');
-    expect(readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(serverUrl))).toBe(
-      'previous-token',
-    );
+    expect(savedToken(harness, serverUrl)).toBe('previous-token');
     expect(harness.stateJsonFile.asJson().auth.connections[0].tokenName).toBe('browser-token-name');
   });
 
@@ -1255,9 +1240,7 @@ describe('auth login --with-token', () => {
     expect(
       server.getRecordedRequests().filter((request) => request.path === '/api/user_tokens/revoke'),
     ).toHaveLength(0);
-    expect(
-      readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(server.baseUrl())),
-    ).toBeUndefined();
+    expect(savedToken(harness, server.baseUrl())).toBeUndefined();
   });
 });
 
@@ -1767,9 +1750,7 @@ describe('auth login — organization validation', () => {
         auth: { connections: unknown[]; isAuthenticated?: boolean };
       };
       expect(state.auth.connections).toHaveLength(0);
-      expect(
-        readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(server.baseUrl())),
-      ).toBeUndefined();
+      expect(savedToken(harness, server.baseUrl())).toBeUndefined();
     },
     { timeout: 15000 },
   );
@@ -1789,9 +1770,7 @@ describe('auth login — organization validation', () => {
       expect(
         server.getRecordedRequests().filter((r) => r.path === '/api/user_tokens/revoke'),
       ).toHaveLength(0);
-      expect(
-        readKeychainToken(harness.keychainJsonFile, generateKeychainAccount(server.baseUrl())),
-      ).toBe('existing-token');
+      expect(savedToken(harness, server.baseUrl())).toBe('existing-token');
       const state = harness.stateJsonFile.asJson() as { auth: { connections: unknown[] } };
       expect(state.auth.connections).toHaveLength(0);
     },
@@ -2564,8 +2543,7 @@ describe('auth logout', () => {
       expect(revokeRequest?.method).toBe('POST');
       expect(revokeRequest?.body).toBe('name=cli-logout-token');
 
-      const account = generateKeychainAccount(server.baseUrl());
-      expect(readKeychainToken(harness.keychainJsonFile, account)).toBeUndefined();
+      expect(savedToken(harness, server.baseUrl())).toBeUndefined();
       const authState = harness.stateJsonFile.asJson().auth as {
         connections: unknown[];
         activeConnectionId: string | undefined;
@@ -2650,8 +2628,7 @@ describe('auth logout', () => {
       );
       expect(result.stdout).toContain(`Logged out from: ${server.baseUrl()}`);
 
-      const account = generateKeychainAccount(server.baseUrl());
-      expect(readKeychainToken(harness.keychainJsonFile, account)).toBeUndefined();
+      expect(savedToken(harness, server.baseUrl())).toBeUndefined();
       expect(harness.stateJsonFile.asJson().auth.activeConnectionId).toBeUndefined();
       expect(harness.stateJsonFile.asJson().auth.isAuthenticated).toBe(false);
     },
@@ -2880,8 +2857,9 @@ describe('auth status', () => {
       });
 
       expect(result.exitCode).toBe(0);
+      // Post-update moves hostname:org to hostname; the first read moves it on to the profile's account.
       expect(readKeychainTokens(harness.keychainJsonFile)).toEqual({
-        [generateKeychainAccount(server.baseUrl())]: 'status-token',
+        'connection/test-connection-id': 'status-token',
       });
     },
     { timeout: 15000 },

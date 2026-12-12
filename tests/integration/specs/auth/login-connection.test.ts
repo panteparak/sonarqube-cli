@@ -47,6 +47,7 @@ describe('login connection selection', () => {
     ].entries()) {
       state.auth.connections.push({
         id: `inactive-${index}`,
+        name: `inactive-${index}`,
         type: 'on-premise',
         serverUrl: url,
         authenticatedAt: '2026-01-01T00:00:00.000Z',
@@ -114,7 +115,7 @@ sonar.projectKey=sample
         ...state.auth,
         connections: [state.auth.connections[0]],
       });
-      expect(tokens()).toEqual({ 'unrelated.example.test': 'active-token' });
+      expect(tokens()).toEqual({ 'connection/test-connection-id': 'active-token' });
       expect(
         server.getRecordedRequests().filter((request) => request.headers.authorization),
       ).toEqual([]);
@@ -131,7 +132,8 @@ sonar.projectKey=sample
         session.kill();
       }
       expect(login.exitCode).toBe(0);
-      expect(tokens().localhost).toBe('replacement-token');
+      // A login without --profile replaces the default profile, as before profiles.
+      expect(tokens()['connection/test-connection-id']).toBe('replacement-token');
       expect(
         new Set(
           server
@@ -158,7 +160,7 @@ sonar.projectKey=sample
     );
     expect(harness.stateJsonFile.asJson().auth).toEqual(state.auth);
     expect(tokens()).toEqual({
-      'unrelated.example.test': 'active-token',
+      'connection/test-connection-id': 'active-token',
       localhost: 'connection-token',
     });
   });
@@ -199,7 +201,7 @@ sonar.projectKey=sample
           ? [state.auth.connections[0]]
           : state.auth.connections.filter((connection) => connection.id !== selected.id),
       });
-      expect(tokens()).toEqual({ 'unrelated.example.test': 'active-token' });
+      expect(tokens()).toEqual({ 'connection/test-connection-id': 'active-token' });
     },
   );
 
@@ -223,7 +225,7 @@ sonar.projectKey=sample
       ...state.auth,
       connections: [state.auth.connections[0]],
     });
-    expect(tokens()).toEqual({ 'unrelated.example.test': 'active-token' });
+    expect(tokens()).toEqual({ 'connection/test-connection-id': 'active-token' });
     expect(result.stdout + result.stderr).not.toContain('connection-token');
   });
 

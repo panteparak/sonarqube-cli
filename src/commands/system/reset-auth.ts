@@ -55,7 +55,7 @@ async function purgeConnectionAuth(
 
   let token: string | undefined;
   try {
-    token = (await getToken(conn.serverUrl)) ?? undefined;
+    token = (await getToken(conn)) ?? undefined;
   } catch (err) {
     keychainWarnings.push(formatKeychainWarning(target, 'read', err));
   }
@@ -68,7 +68,7 @@ async function purgeConnectionAuth(
   });
 
   try {
-    await deleteToken(conn.serverUrl);
+    await deleteToken(conn);
   } catch (err) {
     keychainWarnings.push(formatKeychainWarning(target, 'delete', err));
   }

@@ -191,41 +191,61 @@ async function removeSecret(account: string): Promise<boolean> {
   return removed;
 }
 
-/**
- * Get token from system keychain
- * Uses in-memory cache to avoid repeated keychain prompts
- */
-export function getToken(serverURL: string): Promise<string | null> {
-  return readSecret(generateKeychainAccount(serverURL));
+/** A saved connection whose token lives in the keychain under its own account. */
+export interface TokenOwner {
+  id: string;
+  serverUrl: string;
+}
+
+function connectionKeychainAccount(owner: TokenOwner): string {
+  return `connection/${owner.id}`;
 }
 
 /**
- * Save token to system keychain
- * Updates in-memory cache
+ * Get a connection's token from the system keychain.
+ * Uses in-memory cache to avoid repeated keychain prompts.
  */
-export function saveToken(serverURL: string, token: string): Promise<void> {
-  return writeSecret(generateKeychainAccount(serverURL), token);
+export async function getToken(owner: TokenOwner): Promise<string | null> {
+  const token = await readSecret(connectionKeychainAccount(owner));
+  if (token !== null) {
+    return token;
+  }
+  // ponytail: lazy move from the pre-profiles hostname account; delete once no install predates profiles.
+  const legacyAccount = generateKeychainAccount(owner.serverUrl);
+  const legacyToken = await readSecret(legacyAccount);
+  if (legacyToken === null) {
+    return null;
+  }
+  await writeSecret(connectionKeychainAccount(owner), legacyToken);
+  await removeSecret(legacyAccount);
+  return legacyToken;
 }
 
 /**
- * Delete tokens for connections that are about to be replaced.
- * Skips the new server's account so it doesn't get deleted right before being written.
+ * Save a connection's token to the system keychain.
+ * Updates in-memory cache.
  */
-export async function deleteStaleTokens(
-  connections: ReadonlyArray<{ serverUrl: string }>,
-  newServerURL: string,
-): Promise<void> {
-  const staleAccounts = new Set(connections.map((conn) => generateKeychainAccount(conn.serverUrl)));
-  staleAccounts.delete(generateKeychainAccount(newServerURL));
-  await Promise.all([...staleAccounts].map(removeSecret));
+export function saveToken(owner: TokenOwner, token: string): Promise<void> {
+  return writeSecret(connectionKeychainAccount(owner), token);
 }
 
 /**
- * Delete token from system keychain
- * Removes from cache
+ * Delete a connection's token, and the pre-profiles hostname account it may still sit under.
  */
-export async function deleteToken(serverURL: string): Promise<void> {
-  await removeSecret(generateKeychainAccount(serverURL));
+export async function deleteToken(owner: TokenOwner): Promise<void> {
+  await removeSecret(connectionKeychainAccount(owner));
+  await removeSecret(generateKeychainAccount(owner.serverUrl));
+}
+
+/**
+ * Delete several connections' tokens one after another: the file-backed keychain (CI/tests)
+ * does an unsynchronized read-modify-write, so parallel deletes clobber each other.
+ */
+export async function deleteTokens(owners: readonly TokenOwner[]): Promise<void> {
+  await owners.reduce<Promise<void>>(
+    (done, owner) => done.then(() => deleteToken(owner)),
+    Promise.resolve(),
+  );
 }
 
 export async function moveToken(fromAccount: string, toAccount: string): Promise<void> {

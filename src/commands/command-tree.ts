@@ -113,6 +113,7 @@ import { registerArchitectureCommands } from './architecture/register.ts';
 import { authLogin, type AuthLoginOptions } from './auth/login.ts';
 import { authLogout, type AuthLogoutOptions } from './auth/logout.ts';
 import { authOrg } from './auth/org.ts';
+import { authList, authRename, authSwitch, PROFILE_LIST_FORMATS } from './auth/profiles.ts';
 import {
   authStatus,
   type AuthStatusOptions,
@@ -355,6 +356,10 @@ function buildCommandTree(runtime: CliRuntime, console: Console): SonarCommand {
     )
     .option('-o, --org <org>', 'SonarQube Cloud organization key (required for SonarQube Cloud)')
     .option('--with-token', 'Read an existing token from standard input')
+    .option(
+      '--profile <name>',
+      'Save this login as a named profile. Defaults to the profile already saved for this server, else "default"',
+    )
     .anonymousAction((ctx, options: AuthLoginOptions) => authLogin(options, ctx));
 
   auth
@@ -372,7 +377,33 @@ function buildCommandTree(runtime: CliRuntime, console: Console): SonarCommand {
       '-s, --server <server>',
       'Select a saved server URL and clear all saved connections and the shared token for its hostname',
     )
+    .option('--profile <name>', 'Remove this saved profile instead of the active one')
     .anonymousAction((ctx, options: AuthLogoutOptions) => authLogout(ctx, options));
+
+  auth
+    .command('list')
+    .description('List saved profiles; * marks the active one')
+    .addOption(formatOption(PROFILE_LIST_FORMATS, 'text'))
+    .anonymousAction((ctx, options: { format?: string }) => {
+      authList(ctx, options);
+    });
+
+  auth
+    .command('switch')
+    .description('Make a saved profile the active one')
+    .argument('<profile>', 'Profile name, as shown by sonar auth list')
+    .anonymousAction((ctx, name: string) => {
+      authSwitch(ctx, name);
+    });
+
+  auth
+    .command('rename')
+    .description('Rename a saved profile')
+    .argument('<profile>', 'Current profile name')
+    .argument('<new-name>', 'New profile name')
+    .anonymousAction((ctx, from: string, to: string) => {
+      authRename(ctx, from, to);
+    });
 
   auth
     .command('status')

@@ -187,6 +187,9 @@ function recordSqaaHookFeature(
   });
 }
 
+/** Id of the connection `withActiveConnection` / `withAuth` save; its token account is `connection/<id>`. */
+export const TEST_CONNECTION_ID = 'test-connection-id';
+
 export class EnvironmentBuilder {
   private activeConnectionUrl?: string;
   private activeConnectionType: 'cloud' | 'on-premise' = 'on-premise';
@@ -216,6 +219,12 @@ export class EnvironmentBuilder {
   private _dockerMockInfoExitCode = 0;
   private _dockerMockBinDir?: string;
   private readonly keychainTokens: Array<{ account: string; token: string }> = [];
+  private readonly profiles: Array<{
+    name: string;
+    serverUrl: string;
+    orgKey?: string;
+    active: boolean;
+  }> = [];
   private readonly sqaaFeatures: SqaaFeatureConfig[] = [];
   private readonly contextAugmentationSkills: ContextAugmentationSkillConfig[] = [];
   private readonly installedFeatureSeeds: Array<(state: CliState) => void> = [];
@@ -253,11 +262,8 @@ export class EnvironmentBuilder {
    * Infers the connection type: 'cloud' when org is provided, 'on-premise' otherwise.
    */
   withAuth(serverUrl: string, token: string, org?: string): this {
-    return this.withActiveConnection(
-      serverUrl,
-      org ? 'cloud' : 'on-premise',
-      org,
-    ).withKeychainToken(serverUrl, token);
+    this.keychainTokens.push({ account: `connection/${TEST_CONNECTION_ID}`, token });
+    return this.withActiveConnection(serverUrl, org ? 'cloud' : 'on-premise', org);
   }
 
   /** Seeded Cloud auth on a loopback fake (needs SONARQUBE_CLI_SONARCLOUD_* URL overrides). */
@@ -414,6 +420,26 @@ export class EnvironmentBuilder {
   /**
    * Stores a token in the file-based keychain when writeTo() is called.
    */
+  /**
+   * Adds a saved profile (connection id `profile-<name>`) with its token under the profile's
+   * own keychain account. Cloud when `orgKey` is set. `active` makes it the active profile.
+   */
+  withProfile(
+    name: string,
+    serverUrl: string,
+    token: string,
+    options: { orgKey?: string; active?: boolean } = {},
+  ): this {
+    this.profiles.push({
+      name,
+      serverUrl,
+      orgKey: options.orgKey,
+      active: options.active ?? false,
+    });
+    this.keychainTokens.push({ account: `connection/profile-${name}`, token });
+    return this;
+  }
+
   withKeychainToken(serverURL: string, token: string): this {
     this.keychainTokens.push({ account: generateKeychainAccount(serverURL), token });
     return this;
@@ -599,11 +625,12 @@ export class EnvironmentBuilder {
     const state = getDefaultState(this._cliVersion ?? CURRENT_CLI_VERSION);
 
     if (this.activeConnectionUrl) {
-      const connectionId = 'test-connection-id';
+      const connectionId = TEST_CONNECTION_ID;
       state.auth.isAuthenticated = true;
       state.auth.connections = [
         {
           id: connectionId,
+          name: 'default',
           type: this.activeConnectionType,
           serverUrl: this.activeConnectionUrl,
           orgKey: this.activeConnectionOrgKey,
@@ -613,6 +640,21 @@ export class EnvironmentBuilder {
         },
       ];
       state.auth.activeConnectionId = connectionId;
+    }
+    for (const profile of this.profiles) {
+      const id = `profile-${profile.name}`;
+      state.auth.connections.push({
+        id,
+        name: profile.name,
+        type: profile.orgKey ? 'cloud' : 'on-premise',
+        serverUrl: profile.serverUrl,
+        orgKey: profile.orgKey,
+        authenticatedAt: new Date().toISOString(),
+      });
+      if (profile.active) {
+        state.auth.activeConnectionId = id;
+        state.auth.isAuthenticated = true;
+      }
     }
 
     // Match production: recordInstalledDependency stores the absolute installed

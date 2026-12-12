@@ -41,6 +41,7 @@ function stateWithConnection(): CliState {
   state.auth.connections = [
     {
       id: 'conn-1',
+      name: 'default',
       serverUrl: 'https://sonarcloud.io',
       orgKey: 'sonarsource',
       type: 'cloud',
@@ -80,7 +81,7 @@ describe('purgeAuth keychain read failures', () => {
     expect(result.item.status).toBe('warn');
     expect(result.item.detail).toContain('could not read keychain entry');
     expect(result.item.detail).toContain('1 keychain operation failed');
-    expect(deleteTokenSpy).toHaveBeenCalledWith('https://sonarcloud.io');
+    expect(deleteTokenSpy).toHaveBeenCalledWith(expect.objectContaining({ id: 'conn-1' }));
   });
 
   it('reports multiple keychain operation failures for one connection', async () => {

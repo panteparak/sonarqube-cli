@@ -78,6 +78,7 @@ export async function recordConnectionFromAuth(
       orgKey: auth.orgKey,
       region: cloudRegionFromUrl(auth.serverUrl),
       tokenName: resolveRecordedTokenName(options),
+      name: auth.profileName,
     });
     applyIdentityToConnection(connection, auth, identity);
     return connection;
@@ -96,6 +97,7 @@ export async function switchOrganization(
       orgKey: org,
       connectionType: auth.connectionType,
       source: auth.source,
+      profileName: auth.profileName,
     }),
     { force: true, tokenName },
   );

@@ -29,22 +29,22 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { clearSecretCache, saveToken as realSaveToken } from '@/core/host/keychain.ts';
+import { clearSecretCache, generateKeychainAccount } from '@/core/host/keychain.ts';
 
 export interface KeychainTestHandle {
   /**
-   * Seed a token into the file-based keychain and clear the cache
-   * so the next read goes to the backend.
+   * Seed a token under the server's hostname account (the pre-profiles account, which
+   * `getToken` moves to the connection's own account on first read) and clear the cache.
    */
   seedToken(serverUrl: string, token: string): Promise<void>;
   /**
    * Seed a token under the `hostname:org` account an older CLI used, and clear the cache.
    */
   seedLegacyToken(serverUrl: string, token: string, org: string): void;
-  /**
-   * Save a token via the keychain module (cache is updated).
-   */
+  /** Same as seedToken. */
   saveToken(serverUrl: string, token: string): Promise<void>;
+  /** Read the raw keychain file: account to token. */
+  accounts(): Record<string, string>;
   setup(): void;
   teardown(): void;
 }
@@ -53,24 +53,36 @@ export function createKeychainTestHandle(): KeychainTestHandle {
   let testDir = '';
   let savedKeychainFile: string | undefined;
 
+  const readStore = (): { tokens: Record<string, string> } => {
+    const keychainFile = join(testDir, 'keychain.json');
+    return existsSync(keychainFile)
+      ? (JSON.parse(readFileSync(keychainFile, 'utf-8')) as { tokens: Record<string, string> })
+      : { tokens: {} };
+  };
+  const seedAccount = (account: string, token: string): void => {
+    const store = readStore();
+    store.tokens[account] = token;
+    writeFileSync(join(testDir, 'keychain.json'), JSON.stringify(store), 'utf-8');
+    clearSecretCache();
+  };
+
   return {
-    async seedToken(serverUrl: string, token: string) {
-      await realSaveToken(serverUrl, token);
-      clearSecretCache();
+    seedToken(serverUrl: string, token: string) {
+      seedAccount(generateKeychainAccount(serverUrl), token);
+      return Promise.resolve();
     },
 
     seedLegacyToken(serverUrl: string, token: string, org: string) {
-      const keychainFile = join(testDir, 'keychain.json');
-      const store = existsSync(keychainFile)
-        ? (JSON.parse(readFileSync(keychainFile, 'utf-8')) as { tokens: Record<string, string> })
-        : { tokens: {} };
-      store.tokens[`${new URL(serverUrl).hostname}:${org}`] = token;
-      writeFileSync(keychainFile, JSON.stringify(store), 'utf-8');
-      clearSecretCache();
+      seedAccount(`${new URL(serverUrl).hostname}:${org}`, token);
     },
 
-    async saveToken(serverUrl: string, token: string) {
-      await realSaveToken(serverUrl, token);
+    saveToken(serverUrl: string, token: string) {
+      seedAccount(generateKeychainAccount(serverUrl), token);
+      return Promise.resolve();
+    },
+
+    accounts() {
+      return readStore().tokens;
     },
 
     setup() {

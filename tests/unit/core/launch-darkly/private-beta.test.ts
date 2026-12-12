@@ -82,6 +82,7 @@ describe('resolvePrivateBetaFlags', () => {
     state.auth.connections = [
       {
         id: 'conn-1',
+        name: 'default',
         type: 'cloud',
         serverUrl: 'https://sonarcloud.io',
         orgKey: 'my-org',
@@ -225,6 +226,7 @@ describe('resolvePrivateBetaFlags', () => {
     state.auth.connections = [
       {
         id: 'conn-1',
+        name: 'default',
         type: 'cloud',
         serverUrl: 'https://sonarcloud.io',
         orgKey: 'my-org',

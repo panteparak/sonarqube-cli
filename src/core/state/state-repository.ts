@@ -81,8 +81,18 @@ function migrateState(raw: Record<string, unknown>): CliState {
   // Strip legacy fields that older state files may still contain
   const connections = (raw.auth as Record<string, unknown>).connections;
   if (Array.isArray(connections)) {
+    const names = new Set<string>();
     for (const conn of connections as Record<string, unknown>[]) {
       delete conn.keystoreKey;
+      // Connections saved before profiles have no name; the first becomes `default`.
+      let name = typeof conn.name === 'string' && conn.name ? conn.name : 'default';
+      let suffix = 2;
+      while (names.has(name)) {
+        name = `default-${suffix}`;
+        suffix++;
+      }
+      conn.name = name;
+      names.add(name);
     }
   }
   return raw as unknown as CliState;

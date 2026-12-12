@@ -62,10 +62,42 @@ export function generateConnectionId(serverUrl: string, orgKey?: string): string
   return crypto.createHash('sha256').update(input).digest('hex').slice(0, 16);
 }
 
+export const DEFAULT_PROFILE = 'default';
+
+export function findConnectionByName(state: CliState, name: string): AuthConnection | undefined {
+  return state.auth.connections.find((c) => c.name === name);
+}
+
 /**
- * Add or update authentication connection.
- * Note: Currently supports only one connection. Logging in to a different server
- * will replace the previous connection.
+ * The connection a login to `serverUrl` (and `orgKey`) writes: the named profile when given,
+ * else the profile already saved for that server and organization, else `default`.
+ */
+export function loginTarget(
+  state: CliState,
+  serverUrl: string,
+  orgKey: string | undefined,
+  name: string | undefined,
+): { id: string; name: string; serverUrl: string } {
+  const sameServer = state.auth.connections.find(
+    (c) => normalizeServerUrl(c.serverUrl) === normalizeServerUrl(serverUrl) && c.orgKey === orgKey,
+  );
+  const profile = name ?? sameServer?.name ?? DEFAULT_PROFILE;
+  const existing = findConnectionByName(state, profile);
+  if (existing) {
+    return { id: existing.id, name: profile, serverUrl };
+  }
+  const id = generateConnectionId(serverUrl, orgKey);
+  const taken = state.auth.connections.some((c) => c.id === id);
+  return {
+    id: taken ? generateConnectionId(serverUrl, `${orgKey ?? ''}#${profile}`) : id,
+    name: profile,
+    serverUrl,
+  };
+}
+
+/**
+ * Add or update the profile a login writes (see `loginTarget`) and make it active.
+ * The profile keeps its id, so its keychain account, when it moves to another server or organization.
  */
 export function addOrUpdateConnection(
   state: CliState,
@@ -75,12 +107,14 @@ export function addOrUpdateConnection(
     orgKey?: string;
     region?: CloudRegion;
     tokenName?: string;
+    name?: string;
   },
 ): AuthConnection {
-  const connectionId = generateConnectionId(serverUrl, options?.orgKey);
+  const target = loginTarget(state, serverUrl, options?.orgKey, options?.name);
 
   const connection: AuthConnection = {
-    id: connectionId,
+    id: target.id,
+    name: target.name,
     type,
     serverUrl,
     authenticatedAt: new Date().toISOString(),
@@ -98,11 +132,11 @@ export function addOrUpdateConnection(
     connection.tokenName = options.tokenName;
   }
 
-  // Support only one connection - clear all previous and add new one
-  state.auth.connections = [connection];
-
-  // Set as active
-  state.auth.activeConnectionId = connectionId;
+  state.auth.connections = [
+    ...state.auth.connections.filter((c) => c.id !== target.id),
+    connection,
+  ];
+  state.auth.activeConnectionId = target.id;
   state.auth.isAuthenticated = true;
 
   return connection;

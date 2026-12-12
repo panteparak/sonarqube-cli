@@ -35,7 +35,6 @@ import { CommandFailedError } from '@/core/commands/command-error.ts';
 import {
   clearSecretCache,
   deleteConfigSecret,
-  deleteStaleTokens,
   deleteToken,
   generateKeychainAccount,
   getConfigSecret,
@@ -79,62 +78,64 @@ function useFileBackend() {
   };
 }
 
+const owner = (serverUrl: string) => ({ id: serverUrl, serverUrl });
+
 describe('token caching', () => {
   const { getKeychainFile } = useFileBackend();
 
   it('returns cached value without hitting the backend again', async () => {
-    await saveToken('https://sonarcloud.io', 'token123');
+    await saveToken(owner('https://sonarcloud.io'), 'token123');
 
     writeFileSync(getKeychainFile(), '{ invalid json }');
 
-    const cached = await getToken('https://sonarcloud.io');
+    const cached = await getToken(owner('https://sonarcloud.io'));
     expect(cached).toBe('token123');
   });
 
   it('caches null when token is not found', async () => {
-    const result = await getToken('https://sonarcloud.io');
+    const result = await getToken(owner('https://sonarcloud.io'));
     expect(result).toBeNull();
 
     writeFileSync(getKeychainFile(), JSON.stringify({ tokens: { 'sonarcloud.io': 'late-token' } }));
-    expect(await getToken('https://sonarcloud.io')).toBeNull();
+    expect(await getToken(owner('https://sonarcloud.io'))).toBeNull();
   });
 
   it('updates cache on saveToken', async () => {
-    await saveToken('https://sonarcloud.io', 'token-v1');
-    expect(await getToken('https://sonarcloud.io')).toBe('token-v1');
+    await saveToken(owner('https://sonarcloud.io'), 'token-v1');
+    expect(await getToken(owner('https://sonarcloud.io'))).toBe('token-v1');
 
-    await saveToken('https://sonarcloud.io', 'token-v2');
-    expect(await getToken('https://sonarcloud.io')).toBe('token-v2');
+    await saveToken(owner('https://sonarcloud.io'), 'token-v2');
+    expect(await getToken(owner('https://sonarcloud.io'))).toBe('token-v2');
   });
 
   it('removes from cache on deleteToken', async () => {
-    await saveToken('https://sonarcloud.io', 'token123');
-    expect(await getToken('https://sonarcloud.io')).toBe('token123');
+    await saveToken(owner('https://sonarcloud.io'), 'token123');
+    expect(await getToken(owner('https://sonarcloud.io'))).toBe('token123');
 
-    await deleteToken('https://sonarcloud.io');
-    expect(await getToken('https://sonarcloud.io')).toBeNull();
+    await deleteToken(owner('https://sonarcloud.io'));
+    expect(await getToken(owner('https://sonarcloud.io'))).toBeNull();
   });
 
   it('clearSecretCache forces re-read from backend', async () => {
-    await saveToken('https://sonarcloud.io', 'original');
-    expect(await getToken('https://sonarcloud.io')).toBe('original');
+    await saveToken(owner('https://sonarcloud.io'), 'original');
+    expect(await getToken(owner('https://sonarcloud.io'))).toBe('original');
 
     writeFileSync(getKeychainFile(), JSON.stringify({ tokens: { 'sonarcloud.io': 'updated' } }));
     clearSecretCache();
 
-    expect(await getToken('https://sonarcloud.io')).toBe('updated');
+    expect(await getToken(owner('https://sonarcloud.io'))).toBe('updated');
   });
 
   it('caches different accounts independently', async () => {
-    await saveToken('https://sonarcloud.io', 'token1');
-    await saveToken('https://sonarqube.us', 'token2');
-    await saveToken('https://sonarqube.example.com', 'token3');
+    await saveToken(owner('https://sonarcloud.io'), 'token1');
+    await saveToken(owner('https://sonarqube.us'), 'token2');
+    await saveToken(owner('https://sonarqube.example.com'), 'token3');
 
     writeFileSync(getKeychainFile(), '{ invalid json }');
 
-    expect(await getToken('https://sonarcloud.io')).toBe('token1');
-    expect(await getToken('https://sonarqube.us')).toBe('token2');
-    expect(await getToken('https://sonarqube.example.com')).toBe('token3');
+    expect(await getToken(owner('https://sonarcloud.io'))).toBe('token1');
+    expect(await getToken(owner('https://sonarqube.us'))).toBe('token2');
+    expect(await getToken(owner('https://sonarqube.example.com'))).toBe('token3');
   });
 });
 
@@ -142,18 +143,18 @@ describe('deleteToken', () => {
   useFileBackend();
 
   it('does not affect other servers when deleting one', async () => {
-    await saveToken('https://sonarcloud.io', 'token1');
-    await saveToken('https://sonarqube.us', 'token2');
+    await saveToken(owner('https://sonarcloud.io'), 'token1');
+    await saveToken(owner('https://sonarqube.us'), 'token2');
 
-    await deleteToken('https://sonarcloud.io');
+    await deleteToken(owner('https://sonarcloud.io'));
     clearSecretCache();
 
-    expect(await getToken('https://sonarcloud.io')).toBeNull();
-    expect(await getToken('https://sonarqube.us')).toBe('token2');
+    expect(await getToken(owner('https://sonarcloud.io'))).toBeNull();
+    expect(await getToken(owner('https://sonarqube.us'))).toBe('token2');
   });
 
   it('silently succeeds when deleting non-existent token', async () => {
-    const result = await deleteToken('https://sonarcloud.io');
+    const result = await deleteToken(owner('https://sonarcloud.io'));
     expect(result).toBeUndefined();
   });
 });
@@ -187,77 +188,29 @@ describe('normalizeServerUrl', () => {
   });
 });
 
-describe('deleteStaleTokens', () => {
-  useFileBackend();
-
-  it('deletes token for a replaced connection', async () => {
-    await saveToken('https://sonarcloud.io', 'old-token');
-    clearSecretCache();
-
-    const oldConnections = [{ serverUrl: 'https://sonarcloud.io' }];
-    await deleteStaleTokens(oldConnections, 'https://sonar.company.com');
-
-    expect(await getToken('https://sonarcloud.io')).toBeNull();
-  });
-
-  it('preserves token when re-logging into the same server', async () => {
-    await saveToken('https://sonarcloud.io', 'my-token');
-    clearSecretCache();
-
-    const connections = [{ serverUrl: 'https://sonarcloud.io' }];
-    await deleteStaleTokens(connections, 'https://sonarcloud.io');
-
-    expect(await getToken('https://sonarcloud.io')).toBe('my-token');
-  });
-
-  it('is a no-op when connections array is empty', async () => {
-    await saveToken('https://sonarcloud.io', 'tok');
-    clearSecretCache();
-
-    await deleteStaleTokens([], 'https://other.example.com');
-
-    expect(await getToken('https://sonarcloud.io')).toBe('tok');
-  });
-
-  it('only deletes the stale connection, not the matching one', async () => {
-    await saveToken('https://sonarcloud.io', 'cloud-tok');
-    await saveToken('https://sonar.internal.com', 'onprem-tok');
-    clearSecretCache();
-
-    const connections = [
-      { serverUrl: 'https://sonarcloud.io' },
-      { serverUrl: 'https://sonar.internal.com' },
-    ];
-    await deleteStaleTokens(connections, 'https://sonarcloud.io');
-
-    expect(await getToken('https://sonarcloud.io')).toBe('cloud-tok');
-    expect(await getToken('https://sonar.internal.com')).toBeNull();
-  });
-});
-
 describe('file backend edge cases', () => {
   useFileBackend();
 
   it('getToken returns null for non-existent token without cache', async () => {
     clearSecretCache();
-    expect(await getToken('https://nonexistent.example.com')).toBeNull();
+    expect(await getToken(owner('https://nonexistent.example.com'))).toBeNull();
   });
 
   it('saveToken creates keychain file if it does not exist', async () => {
-    await saveToken('https://sonar.example.com', 'new-token');
+    await saveToken(owner('https://sonar.example.com'), 'new-token');
     clearSecretCache();
-    expect(await getToken('https://sonar.example.com')).toBe('new-token');
+    expect(await getToken(owner('https://sonar.example.com'))).toBe('new-token');
   });
 
   it('deleteToken is idempotent for already-deleted tokens', async () => {
-    await saveToken('https://sonarcloud.io', 'tok');
-    await deleteToken('https://sonarcloud.io');
-    await deleteToken('https://sonarcloud.io');
-    expect(await getToken('https://sonarcloud.io')).toBeNull();
+    await saveToken(owner('https://sonarcloud.io'), 'tok');
+    await deleteToken(owner('https://sonarcloud.io'));
+    await deleteToken(owner('https://sonarcloud.io'));
+    expect(await getToken(owner('https://sonarcloud.io'))).toBeNull();
   });
 
   it('backend cache is invalidated when SONARQUBE_CLI_KEYCHAIN_FILE changes', async () => {
-    await saveToken('https://sonarcloud.io', 'tok-original');
+    await saveToken(owner('https://sonarcloud.io'), 'tok-original');
 
     const altDir = join(tmpdir(), `keychain-alt-${crypto.randomUUID()}`);
     mkdirSync(altDir, { recursive: true });
@@ -267,7 +220,7 @@ describe('file backend edge cases', () => {
     process.env.SONARQUBE_CLI_KEYCHAIN_FILE = altFile;
     clearSecretCache();
 
-    expect(await getToken('https://sonarcloud.io')).toBe('tok-alt');
+    expect(await getToken(owner('https://sonarcloud.io'))).toBe('tok-alt');
 
     rmSync(altDir, { recursive: true, force: true });
   });
@@ -308,21 +261,21 @@ describe('config secrets', () => {
     const serverUrl = `https://${key}`;
     const token = 'server-token';
     const secret = 'http://proxy:8080';
-    await saveToken(serverUrl, token);
+    await saveToken(owner(serverUrl), token);
     // A shared account would make this overwrite the token
     await saveConfigSecret(key, secret);
     clearSecretCache();
 
-    expect(await getToken(serverUrl)).toBe(token);
+    expect(await getToken(owner(serverUrl))).toBe(token);
     expect(await getConfigSecret(key)).toBe(secret);
 
     // Deleting either one must leave the other intact
     await deleteConfigSecret(key);
     clearSecretCache();
-    expect(await getToken(serverUrl)).toBe(token);
+    expect(await getToken(owner(serverUrl))).toBe(token);
 
     await saveConfigSecret(key, secret);
-    await deleteToken(serverUrl);
+    await deleteToken(owner(serverUrl));
     clearSecretCache();
     expect(await getConfigSecret(key)).toBe(secret);
   });
@@ -350,7 +303,7 @@ describe('OS keychain unavailable (Bun.secrets backend)', () => {
     try {
       let caught: unknown;
       try {
-        await getToken('https://sonarcloud.io');
+        await getToken(owner('https://sonarcloud.io'));
       } catch (err) {
         caught = err;
       }
@@ -376,7 +329,7 @@ describe('OS keychain unavailable (Bun.secrets backend)', () => {
       try {
         let caught: unknown;
         try {
-          await getToken('https://sonarcloud.io');
+          await getToken(owner('https://sonarcloud.io'));
         } catch (err) {
           caught = err;
         }

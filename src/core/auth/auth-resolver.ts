@@ -86,6 +86,8 @@ export type ResolvedAuthInit = {
   orgKey?: string;
   connectionType: 'cloud' | 'on-premise';
   source: ResolvedAuthSource;
+  /** Saved profile this auth came from; absent for env-var auth. */
+  profileName?: string;
 };
 
 export class ResolvedAuth {
@@ -94,6 +96,7 @@ export class ResolvedAuth {
   readonly orgKey?: string;
   readonly connectionType: 'cloud' | 'on-premise';
   readonly source: ResolvedAuthSource;
+  readonly profileName?: string;
 
   constructor(init: ResolvedAuthInit) {
     this.token = init.token;
@@ -101,6 +104,7 @@ export class ResolvedAuth {
     this.orgKey = init.orgKey;
     this.connectionType = init.connectionType;
     this.source = init.source;
+    this.profileName = init.profileName;
   }
 
   comesFromEnv(): boolean {
@@ -234,9 +238,16 @@ export class AuthResolver {
     }
 
     // Look up token in keychain
-    const token = await getToken(serverUrl);
+    const token = await getToken(active);
     if (token) {
-      return new ResolvedAuth({ token, serverUrl, orgKey, connectionType, source: 'state' });
+      return new ResolvedAuth({
+        token,
+        serverUrl,
+        orgKey,
+        connectionType,
+        source: 'state',
+        profileName: active.name,
+      });
     }
     return null;
   }

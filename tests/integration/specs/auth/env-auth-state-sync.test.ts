@@ -30,6 +30,7 @@ import { generateKeychainAccount } from '@/core/host/keychain.ts';
 import { TestHarness } from '../../harness';
 
 interface StoredAuthConnection {
+  id: string;
   serverUrl: string;
   orgKey?: string;
   type: string;
@@ -97,7 +98,6 @@ describe('env-var auth — state sync', () => {
       await loginSession.waitText('Connect to:');
       loginSession.write('y');
       expect((await loginSession.waitFinish()).exitCode).toBe(0);
-      const loginAccount = generateKeychainAccount(loginServer.baseUrl());
 
       const envServer = await harness.newFakeServer().withAuthToken('env-token').start();
       const envResult = await harness.run('system status', {
@@ -119,7 +119,7 @@ describe('env-var auth — state sync', () => {
       });
 
       expect(readKeychainTokens(harness.keychainJsonFile)).toEqual({
-        [loginAccount]: 'login-token',
+        [`connection/${stateAfterEnv.auth.connections[0].id}`]: 'login-token',
       });
     },
     { timeout: 20000 },
@@ -168,7 +168,6 @@ describe('env-var auth — state sync', () => {
         .state()
         .withActiveConnection(loginServer.baseUrl())
         .withKeychainToken(loginServer.baseUrl(), 'login-token');
-      const loginAccount = generateKeychainAccount(loginServer.baseUrl());
 
       const envServer = await harness.newFakeServer().start();
 
@@ -187,7 +186,9 @@ describe('env-var auth — state sync', () => {
       expect(state.auth.connections[0].serverUrl).toBe(loginServer.baseUrl());
 
       const tokensAfter = readKeychainTokens(harness.keychainJsonFile);
-      expect(tokensAfter).toEqual({ [loginAccount]: 'login-token' });
+      expect(tokensAfter).toEqual({
+        [generateKeychainAccount(loginServer.baseUrl())]: 'login-token',
+      });
     },
     { timeout: 20000 },
   );
