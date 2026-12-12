@@ -135,8 +135,9 @@ sonar.projectKey=sample
         session.kill();
       }
       expect(login.exitCode).toBe(0);
-      // A login without --profile replaces the default profile, as before profiles.
-      expect(tokens()['connection/test-connection-id']).toBe('replacement-token');
+      // No profile is left for that server, so the login adds one and keeps the active profile.
+      expect(tokens()['connection/test-connection-id']).toBe('active-token');
+      expect(Object.values(tokens())).toContain('replacement-token');
       expect(
         new Set(
           server

@@ -24,6 +24,8 @@ import { readFileSync } from 'node:fs';
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
+import { profileNameFor } from '@/core/state/profile-name.ts';
+
 import { TestHarness } from '../../harness';
 
 interface SavedConnection {
@@ -153,5 +155,20 @@ describe('auth profiles', () => {
     expect(auth().connections.map((c) => c.name)).toEqual(['work']);
     expect(auth().activeConnectionId).toBe('profile-work');
     expect(tokens()).toEqual({ 'connection/profile-work': 'work-token' });
+  });
+
+  it('renames a default profile after its server and still accepts the old name', async () => {
+    const server = await harness.newFakeServer().withAuthToken('default-token').start();
+    harness.state().withProfile('default', server.baseUrl(), 'default-token', { active: true });
+    const hostName = profileNameFor(server.baseUrl());
+
+    const list = await harness.run('auth list');
+    expect(list.exitCode).toBe(0);
+    expect(list.stdout).toContain(`* ${hostName}`);
+    expect(list.stdout).toContain(`Profile 'default' is now '${hostName}'; 'default' still works.`);
+
+    const status = await harness.run('auth status --profile default --format json');
+    expect(status.exitCode).toBe(0);
+    expect(JSON.parse(status.stdout)).toMatchObject({ profile: hostName });
   });
 });

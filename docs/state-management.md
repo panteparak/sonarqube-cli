@@ -48,15 +48,15 @@ The state file persists configuration across CLI invocations and stores:
 
 #### AuthConnection Fields
 
-| Field             | Type                    | Required | Description                                                              |
-| ----------------- | ----------------------- | -------- | ------------------------------------------------------------------------ |
-| `id`              | string                  | ✅       | Identifier fixed when the profile is created; names its keychain account |
-| `name`            | string                  | ✅       | Profile name (`--profile`, `sonar auth list`); `default` unless named    |
-| `type`            | 'cloud' \| 'on-premise' | ✅       | Server type classification                                               |
-| `serverUrl`       | string                  | ✅       | Server URL (e.g., `https://sonarcloud.io`)                               |
-| `orgKey`          | string                  | ❌\*     | Organization key (for SonarQube Cloud only)                              |
-| `region`          | 'eu' \| 'us' \| 'au'    | ❌\*     | Cloud region (for SonarQube Cloud only)                                  |
-| `authenticatedAt` | ISO 8601 timestamp      | ✅       | When connection was established                                          |
+| Field             | Type                    | Required | Description                                                                 |
+| ----------------- | ----------------------- | -------- | --------------------------------------------------------------------------- |
+| `id`              | string                  | ✅       | Identifier fixed when the profile is created; names its keychain account    |
+| `name`            | string                  | ✅       | Profile name (`--profile`, `sonar auth list`); server hostname unless named |
+| `type`            | 'cloud' \| 'on-premise' | ✅       | Server type classification                                                  |
+| `serverUrl`       | string                  | ✅       | Server URL (e.g., `https://sonarcloud.io`)                                  |
+| `orgKey`          | string                  | ❌\*     | Organization key (for SonarQube Cloud only)                                 |
+| `region`          | 'eu' \| 'us' \| 'au'    | ❌\*     | Cloud region (for SonarQube Cloud only)                                     |
+| `authenticatedAt` | ISO 8601 timestamp      | ✅       | When connection was established                                             |
 
 \*Required only for SonarQube Cloud connections
 

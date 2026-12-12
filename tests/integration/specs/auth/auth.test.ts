@@ -27,6 +27,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { ENV_ORG, ENV_SERVER, ENV_TOKEN } from '@/core/auth/auth-resolver.ts';
 import { generateKeychainAccount, normalizeServerUrl } from '@/core/host/keychain.ts';
+import { profileNameFor } from '@/core/state/profile-name.ts';
 
 import {
   type InteractiveSession,
@@ -627,7 +628,7 @@ describe('auth login', () => {
       );
 
       it(
-        'replaces the login with a fresh one when the offer is accepted and the new account is a member',
+        'saves a fresh login for --org as its own profile when the offer is accepted and the new account is a member',
         async () => {
           const server = await startTwoAccountServer([{ key: 'org-b', name: 'Org B' }]);
 
@@ -638,14 +639,20 @@ describe('auth login', () => {
 
           expect(result.exitCode).toBe(0);
           expect(result.stdout).toContain('Authentication successful for:');
-          const connections = harness.stateJsonFile.asJson().auth.connections as Array<{
-            orgKey?: string;
-            tokenName?: string;
-          }>;
-          expect(connections).toHaveLength(1);
-          expect(connections[0]).toMatchObject({ orgKey: 'org-b', tokenName: 'cli-new-token' });
-          expect(savedToken(harness, server.baseUrl())).toBe('new-token');
-          expect(revokedTokenNames(server)).toEqual(['name=cli-browser-token']);
+          const auth = harness.stateJsonFile.asJson().auth as {
+            activeConnectionId: string;
+            connections: Array<{ id: string; orgKey?: string; tokenName?: string }>;
+          };
+          expect(auth.connections).toHaveLength(2);
+          const orgB = auth.connections.find((c) => c.orgKey === 'org-b');
+          expect(orgB).toMatchObject({ tokenName: 'cli-new-token' });
+          expect(orgB?.id).toBe(auth.activeConnectionId);
+          expect(readKeychainTokens(harness.keychainJsonFile)[`connection/${orgB?.id}`]).toBe(
+            'new-token',
+          );
+          // The org-a login stays as its own profile, so its token is not revoked.
+          expect(auth.connections.some((c) => c.orgKey === 'org-a')).toBe(true);
+          expect(revokedTokenNames(server)).toEqual([]);
         },
         { timeout: 15000 },
       );
@@ -832,7 +839,10 @@ describe('auth login', () => {
       };
 
       expect(stateAfter.telemetry.installationId).toBe(installationId);
-      expect(stateAfter.auth.connections[0].serverUrl).toBe(server2.baseUrl());
+      expect(stateAfter.auth.connections.map((c) => c.serverUrl)).toEqual([
+        server1.baseUrl(),
+        server2.baseUrl(),
+      ]);
     },
     { timeout: 15000 },
   );
@@ -1132,7 +1142,7 @@ describe('auth login --with-token', () => {
     expect(connection.userUuid).toBe('replacement-user');
   });
 
-  it('revokes the previous server token when the replacement is for another organization', async () => {
+  it('keeps the previous organization login when logging in to another organization', async () => {
     const server = await harness
       .newFakeServer()
       .withAuthToken('replacement-token')
@@ -1157,8 +1167,16 @@ describe('auth login --with-token', () => {
     const revokes = server
       .getRecordedRequests()
       .filter((request) => request.path === '/api/user_tokens/revoke');
-    expect(revokes.map((request) => request.body)).toEqual(['name=browser-token-name']);
-    expect(savedToken(harness, server.baseUrl())).toBe('replacement-token');
+    expect(revokes).toEqual([]);
+    const connections = harness.stateJsonFile.asJson().auth.connections as Array<{
+      id: string;
+      orgKey?: string;
+    }>;
+    const tokens = readKeychainTokens(harness.keychainJsonFile);
+    const tokenFor = (org: string) =>
+      tokens[`connection/${connections.find((c) => c.orgKey === org)?.id}`];
+    expect(connections.map((c) => c.orgKey)).toEqual(['org-a', 'org-b']);
+    expect(tokenFor('org-b')).toBe('replacement-token');
   });
 
   it('preserves existing credentials when the supplied token is invalid', async () => {
@@ -2879,7 +2897,7 @@ describe('auth status', () => {
 
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain(
-        `[✓ Connected]\nServer  ${server.baseUrl()}\nProfile default\nPicked  active profile\nSource  OS Keychain`,
+        `[✓ Connected]\nServer  ${server.baseUrl()}\nProfile ${profileNameFor(server.baseUrl())}\nPicked  active profile\nSource  OS Keychain`,
       );
     },
     { timeout: 15000 },
@@ -3063,7 +3081,7 @@ describe('auth status', () => {
         status: 'connected',
         server: server.baseUrl(),
         source: 'OS Keychain',
-        profile: 'default',
+        profile: profileNameFor(server.baseUrl()),
         selectedBy: 'active profile',
       });
     },

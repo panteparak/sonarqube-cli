@@ -95,6 +95,8 @@ export interface AuthState {
   connections: AuthConnection[];
   /** ID of the active connection (the default profile, `sonar auth switch`) */
   activeConnectionId?: string;
+  /** Old profile name -> current name, from the migration that named profiles after their server */
+  profileRenames?: Record<string, string>;
 }
 
 /**

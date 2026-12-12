@@ -35,7 +35,7 @@ import {
   isValidServerUrl,
 } from '../server/server-url-validation.ts';
 import type { AuthConnection } from '../state/state.ts';
-import { findConnectionByName, getActiveConnection } from '../state/state-manager.ts';
+import { findProfile, getActiveConnection } from '../state/state-manager.ts';
 import { loadState } from '../state/state-repository.ts';
 import { resolveTelemetryIdentity } from '../telemetry/identity-fetch.ts';
 import {
@@ -182,7 +182,7 @@ export class AuthResolver {
     options: ResolveAuthOptions,
   ): Promise<ResolvedAuth | null> {
     const state = loadState();
-    const connection = findConnectionByName(state, selection.name);
+    const connection = findProfile(state, selection.name);
     if (!connection) {
       const names = state.auth.connections.map((c) => c.name);
       this.unresolvedReason = new CommandFailedError(`Profile '${selection.name}' not found.`, {

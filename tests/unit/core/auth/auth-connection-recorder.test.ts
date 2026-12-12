@@ -107,7 +107,7 @@ describe('recordConnectionFromAuth', () => {
     getSafeSpy.mockRestore();
   });
 
-  it('replaces a mismatched active connection and fetches fresh identity', async () => {
+  it('adds a profile for a login to another server and fetches fresh identity', async () => {
     const state = loadState();
     addOrUpdateConnection(state, 'https://old.example.com', 'on-premise');
     writeStateFixture(state);
@@ -125,7 +125,7 @@ describe('recordConnectionFromAuth', () => {
     expect(connection.enterpriseUuid).toBeNull();
 
     const reloaded = loadState();
-    expect(reloaded.auth.connections).toHaveLength(1);
+    expect(reloaded.auth.connections).toHaveLength(2);
     expect(getActiveConnection(reloaded)?.serverUrl).toBe('https://sonarcloud.io');
     getSafeSpy.mockRestore();
   });

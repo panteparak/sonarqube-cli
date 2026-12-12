@@ -31,6 +31,7 @@ import logger from '@/core/observability/logger.ts';
 import type { Console } from '@/core/ui/console.ts';
 
 import { version as VERSION } from '../../../package.json';
+import { LEGACY_DEFAULT_NAME, profileNameFor, uniqueProfileName } from './profile-name.ts';
 import { updateState } from './state-repository.ts';
 
 export { loadState, tryLoadState, updateState } from './state-repository.ts';
@@ -62,15 +63,27 @@ export function generateConnectionId(serverUrl: string, orgKey?: string): string
   return crypto.createHash('sha256').update(input).digest('hex').slice(0, 16);
 }
 
-export const DEFAULT_PROFILE = 'default';
-
 export function findConnectionByName(state: CliState, name: string): AuthConnection | undefined {
   return state.auth.connections.find((c) => c.name === name);
 }
 
+/** A name the user picks that looks like an old `default` must survive the profile-name migration. */
+export function markExplicitProfileName(state: CliState, name: string): void {
+  if (LEGACY_DEFAULT_NAME.test(name)) state.auth.profileRenames ??= {};
+}
+
+/** The profile called `name`, or the one it was renamed to by the profile-name migration. */
+export function findProfile(state: CliState, name: string): AuthConnection | undefined {
+  const renamed = state.auth.profileRenames?.[name];
+  return (
+    findConnectionByName(state, name) ??
+    (renamed ? findConnectionByName(state, renamed) : undefined)
+  );
+}
+
 /**
  * The connection a login to `serverUrl` (and `orgKey`) writes: the named profile when given,
- * else the profile already saved for that server and organization, else `default`.
+ * else the profile already saved for that server and organization, else one named after the server.
  */
 export function loginTarget(
   state: CliState,
@@ -81,7 +94,10 @@ export function loginTarget(
   const sameServer = state.auth.connections.find(
     (c) => normalizeServerUrl(c.serverUrl) === normalizeServerUrl(serverUrl) && c.orgKey === orgKey,
   );
-  const profile = name ?? sameServer?.name ?? DEFAULT_PROFILE;
+  const profile =
+    name ??
+    sameServer?.name ??
+    uniqueProfileName(profileNameFor(serverUrl, orgKey), (n) => !!findConnectionByName(state, n));
   const existing = findConnectionByName(state, profile);
   if (existing) {
     return { id: existing.id, name: profile, serverUrl };
@@ -111,6 +127,7 @@ export function addOrUpdateConnection(
   },
 ): AuthConnection {
   const target = loginTarget(state, serverUrl, options?.orgKey, options?.name);
+  if (options?.name) markExplicitProfileName(state, options.name);
 
   const connection: AuthConnection = {
     id: target.id,

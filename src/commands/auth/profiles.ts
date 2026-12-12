@@ -18,12 +18,16 @@
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
-// Saved logins as named profiles: list, switch the default, rename.
+// Saved logins as named profiles: list, switch the active one, rename.
 
 import { InvalidOptionError } from '@/core/commands/command-error.ts';
 import type { CommandInvocationContext } from '@/core/commands/invocation-context.ts';
 import type { AuthConnection, CliState } from '@/core/state/state.ts';
-import { findConnectionByName } from '@/core/state/state-manager.ts';
+import {
+  findConnectionByName,
+  findProfile,
+  markExplicitProfileName,
+} from '@/core/state/state-manager.ts';
 import { loadState, updateState } from '@/core/state/state-repository.ts';
 
 export const PROFILE_LIST_FORMATS = ['text', 'json', 'names'] as const;
@@ -50,7 +54,7 @@ export function unknownProfileError(name: string, state: CliState): InvalidOptio
 }
 
 export function requireProfile(state: CliState, name: string): AuthConnection {
-  const connection = findConnectionByName(state, name);
+  const connection = findProfile(state, name);
   if (!connection) {
     throw unknownProfileError(name, state);
   }
@@ -92,6 +96,13 @@ export function authList(ctx: CommandInvocationContext, options: { format?: stri
     const marker = profiles[i]?.active ? '*' : ' ';
     ctx.console.print(`${marker} ${connection.name.padEnd(width)}  ${describeTarget(connection)}`);
   }
+  for (const [from, to] of Object.entries(state.auth.profileRenames ?? {})) {
+    if (!findConnectionByName(state, from) && findConnectionByName(state, to)) {
+      ctx.console.print(
+        `Profile '${from}' is now '${to}'; '${from}' still works. Re-run 'sonar integrate <agent>' to update saved hooks.`,
+      );
+    }
+  }
 }
 
 // Validate before updateState: errors thrown inside it lose their remediation hint.
@@ -119,6 +130,7 @@ export function authRename(ctx: CommandInvocationContext, from: string, to: stri
       throw new InvalidOptionError(`Profile '${to}' already exists.`);
     }
     target.name = to;
+    markExplicitProfileName(state, to);
   });
   ctx.console.success(`Renamed profile '${from}' to '${to}'`);
 }
