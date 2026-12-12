@@ -27,6 +27,7 @@ import type { AuthConnection } from '../state/state.ts';
 import {
   addOrUpdateConnection,
   authMatchesConnection,
+  findConnectionByName,
   getActiveConnection,
 } from '../state/state-manager.ts';
 import { loadState, updateState } from '../state/state-repository.ts';
@@ -57,7 +58,9 @@ export async function recordConnectionFromAuth(
   }
 
   const state = loadState();
-  const active = getActiveConnection(state);
+  const active =
+    (auth.profileName && findConnectionByName(state, auth.profileName)) ||
+    getActiveConnection(state);
   const seedConnection =
     active !== undefined && authMatchesConnection(auth, active) ? active : undefined;
   const seedIdentity = options.refreshIdentity

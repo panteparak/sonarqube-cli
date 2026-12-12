@@ -28,7 +28,7 @@ import { ENV_ORG, type ResolvedAuth } from '@/core/auth/auth-resolver.ts';
 import { CommandFailedError } from '@/core/commands/command-error.ts';
 import type { CommandAuthenticatedInvocationContext } from '@/core/commands/invocation-context.ts';
 import { OrganizationsClient } from '@/core/server/organizations.ts';
-import { getActiveConnection } from '@/core/state/state-manager.ts';
+import { findConnectionByName, getActiveConnection } from '@/core/state/state-manager.ts';
 import { loadState } from '@/core/state/state-repository.ts';
 
 export async function authOrg(
@@ -44,8 +44,11 @@ export async function authOrg(
     return;
   }
 
-  const activeConnection = getActiveConnection(loadState());
-  await switchOrganization(ctx.auth, targetOrg, activeConnection?.tokenName);
+  const state = loadState();
+  const connection =
+    (ctx.auth.profileName && findConnectionByName(state, ctx.auth.profileName)) ||
+    getActiveConnection(state);
+  await switchOrganization(ctx.auth, targetOrg, connection?.tokenName);
   ctx.console.print(`Switched to organization: ${targetOrg}`);
 }
 

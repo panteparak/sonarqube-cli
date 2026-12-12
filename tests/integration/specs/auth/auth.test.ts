@@ -2879,7 +2879,7 @@ describe('auth status', () => {
 
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain(
-        `[✓ Connected]\nServer  ${server.baseUrl()}\nSource  OS Keychain`,
+        `[✓ Connected]\nServer  ${server.baseUrl()}\nProfile default\nPicked  active profile\nSource  OS Keychain`,
       );
     },
     { timeout: 15000 },
@@ -3063,6 +3063,8 @@ describe('auth status', () => {
         status: 'connected',
         server: server.baseUrl(),
         source: 'OS Keychain',
+        profile: 'default',
+        selectedBy: 'active profile',
       });
     },
     { timeout: 15000 },

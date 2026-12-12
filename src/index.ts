@@ -23,6 +23,7 @@
 // Main CLI entry point
 
 import { createCommandTree } from '@/commands/command-tree.ts';
+import { takeProfileArgs } from '@/core/auth/profile-selection.ts';
 import { loadLoggerConfig } from '@/core/observability/logger-config.ts';
 import { flushSentry } from '@/core/observability/sentry.ts';
 import { ignoreBrokenPipe } from '@/core/process/stream-errors.ts';
@@ -39,6 +40,8 @@ function argvRequestsFormattedOutput(): boolean {
       a === '--format=toon',
   );
 }
+
+process.argv = takeProfileArgs(process.argv);
 
 await loadLoggerConfig();
 

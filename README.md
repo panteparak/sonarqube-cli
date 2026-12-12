@@ -180,6 +180,15 @@ sonar auth logout --profile oss
 
 A login without `--profile` updates the profile already saved for that server, or the `default` profile.
 
+Every command picks the profile in this order:
+
+1. `--profile <name>` (any position on the command line), then `SONARQUBE_CLI_PROFILE`
+2. `SONARQUBE_CLI_TOKEN` with `SONARQUBE_CLI_SERVER` or `SONARQUBE_CLI_ORG` (CI)
+3. The profile for the server (and organization) that `sonar-project.properties`, `.sonarlint` or `.sonar-config.json` in the current directory names. If none is saved, the command fails and tells you which login is missing. `--no-detect` or `SONARQUBE_CLI_NO_DETECT=1` turns this off.
+4. The active profile (`sonar auth switch`)
+
+`sonar auth status` shows which profile was used and why.
+
 **For automation, CI/CD, and AI agents**, pass the token via environment variables. The CLI reads them at command time, so nothing is written to disk or the OS keychain.
 
 Generate a token first: SonarQube → My Account → Security → Generate Token.

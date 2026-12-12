@@ -232,6 +232,8 @@ function compareRootOptions(a: Option, b: Option): number {
 const ROOT_OPTION_SUMMARIES = new Map([
   ['--help', 'Display help'],
   ['--version', 'Show current version'],
+  ['--profile', 'Use this saved profile (sonar auth list)'],
+  ['--no-detect', 'Do not pick the profile from project files'],
 ]);
 
 function getRootOptionEntries(root: SonarCommand, helper: Help): HelpMenuEntry[] {

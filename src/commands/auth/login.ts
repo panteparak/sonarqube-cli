@@ -32,6 +32,7 @@ import {
   isValidServerUrl,
   ResolvedAuth,
 } from '@/core/auth/auth-resolver.ts';
+import { selectedProfile } from '@/core/auth/profile-selection.ts';
 import {
   type BrowserAuthResult,
   checkTokenStatus,
@@ -82,6 +83,7 @@ export async function authLogin(
   progress?: OrganizationSetupProgress,
 ): Promise<void> {
   const { console } = ctx;
+  options = { ...options, profile: options.profile ?? selectedProfile()?.name };
   validateLoginOptions(options);
   if (options.withToken) {
     await authLoginWithToken(options, console);
