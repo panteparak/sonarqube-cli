@@ -4,10 +4,10 @@ Prebuilt `sonar` binaries kept for safe keeping. This orphan branch holds only b
 
 | | |
 |---|---|
-| Version | 1.15.0 + profiles |
-| Built from | [`fc12af0a`](https://github.com/panteparak/sonarqube-cli/commit/fc12af0ab7b668953fd7d902ee668321a15b58cd) (`feat/profiles-completion`, top of the stack) |
-| Built by | fork CI, [run 48946159477](https://github.com/panteparak/sonarqube-cli/actions/runs/48946159477) (`.github/workflows/fork-build.yml`) |
-| Pull requests | [#1](https://github.com/panteparak/sonarqube-cli/pull/1) CI · [#2](https://github.com/panteparak/sonarqube-cli/pull/2) profiles · [#3](https://github.com/panteparak/sonarqube-cli/pull/3) resolution · [#4](https://github.com/panteparak/sonarqube-cli/pull/4) integrate · [#5](https://github.com/panteparak/sonarqube-cli/pull/5) completion |
+| Version | 1.15.0 + profiles, named after their server |
+| Built from | [`74933929`](https://github.com/panteparak/sonarqube-cli/commit/74933929286de2cd315543bcb4e80813e75ce713) (`feat/profiles-host-names`, top of the stack) |
+| Built by | fork CI, [run 49027338337](https://github.com/panteparak/sonarqube-cli/actions/runs/49027338337) (`.github/workflows/fork-build.yml`) |
+| Pull requests | [#1](https://github.com/panteparak/sonarqube-cli/pull/1) CI · [#2](https://github.com/panteparak/sonarqube-cli/pull/2) profiles · [#3](https://github.com/panteparak/sonarqube-cli/pull/3) resolution · [#4](https://github.com/panteparak/sonarqube-cli/pull/4) integrate · [#5](https://github.com/panteparak/sonarqube-cli/pull/5) completion · [#7](https://github.com/panteparak/sonarqube-cli/pull/7) host names |
 
 | File | Platform |
 |---|---|
@@ -56,7 +56,7 @@ Roll back: `mv "$BIN/sonar.bak" "$BIN/sonar"`.
 
 ## First run
 
-Existing logins become the `default` profile; the token moves to its own keychain account on first read. An older official CLI then no longer finds it: run `sonar auth login` with it if you roll back.
+Existing logins (and `default` profiles from earlier fork builds) become profiles named after their server, e.g. `sonarqube.tools.internal.teparak.dev`, and the old name still works with `--profile`; the token moves to its own keychain account on first read. An older official CLI then no longer finds it: run `sonar auth login` with it if you roll back.
 
 ```bash
 sonar auth login --profile work -s https://sonarqube.example.com
