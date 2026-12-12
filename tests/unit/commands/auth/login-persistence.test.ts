@@ -38,6 +38,7 @@ describe('login persistence', () => {
     const state = getDefaultState('1.0.0');
     state.auth.connections.push({
       id: 'saved',
+      name: 'default',
       type: 'on-premise',
       serverUrl: 'https://sample.example.test',
       authenticatedAt: '2026-01-01T00:00:00.000Z',
@@ -47,7 +48,6 @@ describe('login persistence', () => {
       spyOn(repository, 'loadState').mockReturnValue(state),
       spyOn(repository, 'updateState'),
       spyOn(keychain, 'saveToken'),
-      spyOn(keychain, 'deleteStaleTokens'),
       spyOn(revocation, 'revokeServerTokenIfPossible'),
     ];
     try {
@@ -75,6 +75,7 @@ describe('login persistence', () => {
     const state = getDefaultState('1.0.0');
     state.auth.connections.push({
       id: 'saved',
+      name: 'default',
       type: 'on-premise',
       serverUrl: saved,
       authenticatedAt: '2026-01-01T00:00:00.000Z',

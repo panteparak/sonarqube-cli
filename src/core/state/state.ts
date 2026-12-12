@@ -54,8 +54,10 @@ export type HookType =
  * Single authentication connection
  */
 export interface AuthConnection {
-  /** Unique identifier hash based on serverUrl and orgKey */
+  /** Unique identifier, fixed at creation; names the connection's keychain account */
   id: string;
+  /** Profile name the user picks this connection by (`--profile`, `sonar auth switch`) */
+  name: string;
   /** Server type: SonarQube Cloud or Server instance */
   type: ServerType;
   /** Server URL */
@@ -91,7 +93,7 @@ export interface AuthState {
   isAuthenticated: boolean;
   /** List of configured connections */
   connections: AuthConnection[];
-  /** ID of currently active connection */
+  /** ID of the active connection (the default profile, `sonar auth switch`) */
   activeConnectionId?: string;
 }
 

@@ -11,6 +11,7 @@
 
 <!-- sonar-marketing:start -->
 <!-- Marketing maintains this section. For wording changes, consult the relevant Product Marketing Manager (PMM). Repository CODEOWNERS review accuracy and merge changes. -->
+
 # SonarQube CLI
 
 SonarQube CLI integrates SonarQube Server and SonarQube Cloud into terminal and AI coding-agent workflows.
@@ -165,6 +166,19 @@ sonar auth status
 # Org     my-org
 # Source  OS Keychain
 ```
+
+**Several SonarQube instances?** Save each login as a named profile and switch between them:
+
+```bash
+sonar auth login -s https://sonar.corp-a.com --profile corp-a
+sonar auth login -o my-oss-org --profile oss
+sonar auth list            # * marks the active profile
+sonar auth switch corp-a   # make corp-a the active profile
+sonar auth rename corp-a client-a
+sonar auth logout --profile oss
+```
+
+A login without `--profile` updates the profile already saved for that server, or the `default` profile.
 
 **For automation, CI/CD, and AI agents**, pass the token via environment variables. The CLI reads them at command time, so nothing is written to disk or the OS keychain.
 

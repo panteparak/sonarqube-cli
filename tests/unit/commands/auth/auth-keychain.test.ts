@@ -30,36 +30,49 @@ const handle = createKeychainTestHandle();
 beforeEach(() => handle.setup());
 afterEach(() => handle.teardown());
 
-it('keychain: save and get token for SonarCloud', async () => {
-  await saveToken('https://sonarcloud.io', 'squ_abc123');
-  expect(await getToken('https://sonarcloud.io')).toBe('squ_abc123');
+const cloudA = { id: 'cloud-a', serverUrl: 'https://sonarcloud.io' };
+const cloudB = { id: 'cloud-b', serverUrl: 'https://sonarcloud.io' };
+const server = { id: 'server', serverUrl: 'https://sq.example.com:9000/sonar' };
+
+it('keychain: save and get token per connection', async () => {
+  await saveToken(cloudA, 'squ_abc123');
+  expect(await getToken(cloudA)).toBe('squ_abc123');
+  expect(handle.accounts()).toEqual({ 'connection/cloud-a': 'squ_abc123' });
 });
 
 it('keychain: get non-existent token returns null', async () => {
-  expect(await getToken('https://nonexistent.io')).toBeNull();
+  expect(await getToken({ id: 'missing', serverUrl: 'https://nonexistent.io' })).toBeNull();
 });
 
-it('keychain: normalize server URLs with trailing slashes', async () => {
-  await saveToken('https://sonarqube.io/', 'test-token');
-  expect(await getToken('https://sonarqube.io')).toBe('test-token');
+it('keychain: two profiles on one host keep separate tokens', async () => {
+  await saveToken(cloudA, 'token-a');
+  await saveToken(cloudB, 'token-b');
+
+  expect(await getToken(cloudA)).toBe('token-a');
+  expect(await getToken(cloudB)).toBe('token-b');
 });
 
-it('keychain: deleting one server token does not affect others', async () => {
-  await saveToken('https://sonarcloud.io', 'token-cloud');
-  await saveToken('https://sonarqube.us', 'token-us');
+it('keychain: deleting one profile token does not affect others', async () => {
+  await saveToken(cloudA, 'token-a');
+  await saveToken(cloudB, 'token-b');
 
-  await deleteToken('https://sonarcloud.io');
+  await deleteToken(cloudA);
 
-  expect(await getToken('https://sonarcloud.io')).toBeNull();
-  expect(await getToken('https://sonarqube.us')).toBe('token-us');
+  expect(await getToken(cloudA)).toBeNull();
+  expect(await getToken(cloudB)).toBe('token-b');
 });
 
-it('keychain: separate servers keep separate tokens', async () => {
-  await saveToken('https://sonarcloud.io', 'sc-token');
-  await saveToken('https://sq1.io', 'sq-token-1');
-  await saveToken('https://sq2.io', 'sq-token-2');
+it('keychain: moves a pre-profiles hostname token to the connection account on first read', async () => {
+  await handle.seedToken(server.serverUrl, 'legacy-token');
 
-  expect(await getToken('https://sonarcloud.io')).toBe('sc-token');
-  expect(await getToken('https://sq1.io')).toBe('sq-token-1');
-  expect(await getToken('https://sq2.io')).toBe('sq-token-2');
+  expect(await getToken(server)).toBe('legacy-token');
+  expect(handle.accounts()).toEqual({ 'connection/server': 'legacy-token' });
+});
+
+it('keychain: delete also clears a pre-profiles hostname token', async () => {
+  await handle.seedToken(server.serverUrl, 'legacy-token');
+
+  await deleteToken(server);
+
+  expect(handle.accounts()).toEqual({});
 });

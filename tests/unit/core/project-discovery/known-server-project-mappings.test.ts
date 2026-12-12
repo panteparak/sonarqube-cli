@@ -109,6 +109,7 @@ describe('mergeKnownServerProjectMappings', () => {
 function withActiveConnection(state: CliState, overrides: Partial<AuthConnection> = {}): CliState {
   const connection: AuthConnection = {
     id: 'conn-1',
+    name: 'default',
     type: 'cloud',
     serverUrl: 'https://active-connection.example.com',
     authenticatedAt: '2026-01-01T00:00:00.000Z',

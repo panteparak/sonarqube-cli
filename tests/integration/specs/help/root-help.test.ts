@@ -48,7 +48,7 @@ function getExpectedRootHelp(): string {
     '  SETUP',
     '    init                         [BETA] Set up SonarQube for this project',
     '    auth <command>               Manage authentication',
-    '      login, org, logout, status',
+    '      login, org, logout, list, switch, rename, status',
     '    link [project-key]           Link this directory to a project',
     '    import                       [BETA] Import repos from your DevOps platform',
     '    integrate [target]           Set up SonarQube with AI coding agents or Git',
@@ -178,7 +178,9 @@ describe('root help', () => {
       expect(result.stdout).toContain('\x1b[38;5;135m[BETA]\x1b[0m');
       expect(result.stdout).toContain('\x1b[36m[SonarQube Cloud only]\x1b[39m');
       expect(result.stdout).toContain('\x1b[36m[Vortex]\x1b[39m');
-      expect(result.stdout).toContain('\x1b[90mlogin, org, logout, status\x1b[39m');
+      expect(result.stdout).toContain(
+        '\x1b[90mlogin, org, logout, list, switch, rename, status\x1b[39m',
+      );
       expect(result.stdout).toContain('\x1b[38;5;69mhttps://sonarsource.com/sonarqube/cli\x1b[0m');
       expect(stripAnsi(result.stdout).replaceAll('\r\n', '\n')).toBe(getExpectedRootHelp());
     },

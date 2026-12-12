@@ -52,6 +52,8 @@ export interface TokenCheckResult {
 export interface BrowserAuthResult {
   token: string;
   tokenName?: string;
+  /** Profile the token is saved under, for a login that reuses a saved token. */
+  profileName?: string;
 }
 
 /**

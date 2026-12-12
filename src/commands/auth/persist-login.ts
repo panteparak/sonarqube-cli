@@ -22,7 +22,6 @@ import { recordConnectionFromAuth } from '@/core/auth/auth-connection-recorder.t
 import { ResolvedAuth } from '@/core/auth/auth-resolver.ts';
 import { CommandFailedError } from '@/core/commands/command-error.ts';
 import {
-  deleteStaleTokens,
   getToken as getKeystoreToken,
   normalizeServerUrl,
   saveToken,
@@ -30,7 +29,11 @@ import {
 import { shellQuote } from '@/core/host/shell-quote.ts';
 import { cloudRegionFromUrl } from '@/core/server/sonarcloud-region.ts';
 import type { AuthConnection } from '@/core/state/state.ts';
-import { addOrUpdateConnection, getActiveConnection } from '@/core/state/state-manager.ts';
+import {
+  addOrUpdateConnection,
+  findConnectionByName,
+  loginTarget,
+} from '@/core/state/state-manager.ts';
 import { loadState, updateState } from '@/core/state/state-repository.ts';
 import type { Console } from '@/core/ui/console.ts';
 
@@ -41,11 +44,13 @@ import {
 
 interface PersistLoginOptions {
   tokenName?: string;
+  /** Profile to save the login as; defaults to the profile already saved for this server, else `default`. */
+  profile?: string;
   refreshIdentity?: boolean;
   console?: Console;
 }
 
-// Keychain accounts are shared by every connection on the same hostname.
+// Tokens saved before profiles sit under a hostname-wide keychain account, shared by http and https.
 export function httpsTokenDowngradeTarget(
   connections: ReadonlyArray<{ serverUrl: string }>,
   requestedServer: string,
@@ -103,12 +108,12 @@ export async function persistLoginCredentials(
 ): Promise<void> {
   assertNoCleartextTokenDowngrade(server);
   const state = loadState();
-  await revokePreviousLoginToken(getActiveConnection(state), server, token, options);
+  const target = loginTarget(state, server, org, options.profile);
+  await revokePreviousLoginToken(findConnectionByName(state, target.name), server, token, options);
 
-  await deleteStaleTokens(state.auth.connections, server);
-  await saveToken(server, token);
+  await saveToken(target, token);
 
-  const actualToken = token || (await getKeystoreToken(server));
+  const actualToken = token || (await getKeystoreToken(target));
 
   if (actualToken) {
     try {
@@ -119,6 +124,7 @@ export async function persistLoginCredentials(
           orgKey: org,
           connectionType: isCloud ? 'cloud' : 'on-premise',
           source: 'state',
+          profileName: target.name,
         }),
         {
           tokenName: options.tokenName,
@@ -140,6 +146,7 @@ export async function persistLoginCredentials(
         orgKey: org,
         region: cloudRegionFromUrl(server),
         tokenName: options.tokenName,
+        name: target.name,
       });
     });
   } catch (error) {
@@ -165,7 +172,7 @@ async function revokePreviousLoginToken(
   if (!connection?.tokenName || !isSameServer(connection, server)) {
     return;
   }
-  const previousToken = await getKeystoreToken(server);
+  const previousToken = await getKeystoreToken(connection);
   if (!previousToken || previousToken === token) {
     return;
   }

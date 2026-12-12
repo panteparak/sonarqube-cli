@@ -174,6 +174,7 @@ describe('AuthResolver', () => {
       state.auth.connections = [
         {
           id: 'conn-1',
+          name: 'default',
           type: 'cloud',
           serverUrl: SONARCLOUD_URL,
           orgKey: 'my-org',
@@ -206,6 +207,7 @@ describe('AuthResolver', () => {
       state.auth.connections = [
         {
           id: 'conn-1',
+          name: 'default',
           type: 'cloud',
           serverUrl: SONARCLOUD_URL,
           orgKey: 'my-org',
@@ -241,6 +243,7 @@ describe('AuthResolver', () => {
       state.auth.connections = [
         {
           id: 'conn-1',
+          name: 'default',
           type: 'cloud',
           serverUrl: SONARCLOUD_URL,
           orgKey: 'my-org',
@@ -272,6 +275,7 @@ describe('AuthResolver', () => {
       state.auth.connections = [
         {
           id: 'conn-1',
+          name: 'default',
           type: 'on-premise',
           serverUrl: 'ftp://sonarqube.example.com',
           authenticatedAt: new Date().toISOString(),
@@ -433,6 +437,7 @@ describe('AuthResolver cloud server URL validation', () => {
     state.auth.connections = [
       {
         id: 'conn-1',
+        name: 'default',
         type: 'cloud',
         serverUrl: 'https://evil.example.com',
         orgKey: 'my-org',

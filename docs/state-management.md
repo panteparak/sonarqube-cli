@@ -40,22 +40,23 @@ The state file persists configuration across CLI invocations and stores:
 
 ### Auth Section
 
-| Field                | Type              | Description                                  |
-| -------------------- | ----------------- | -------------------------------------------- |
-| `isAuthenticated`    | boolean           | Whether at least one valid connection exists |
-| `connections`        | AuthConnection[]  | List of configured server connections        |
-| `activeConnectionId` | string (optional) | ID of the currently active connection        |
+| Field                | Type              | Description                                    |
+| -------------------- | ----------------- | ---------------------------------------------- |
+| `isAuthenticated`    | boolean           | Whether at least one valid connection exists   |
+| `connections`        | AuthConnection[]  | Saved logins, one per profile                  |
+| `activeConnectionId` | string (optional) | ID of the active profile (`sonar auth switch`) |
 
 #### AuthConnection Fields
 
-| Field             | Type                    | Required | Description                                 |
-| ----------------- | ----------------------- | -------- | ------------------------------------------- |
-| `id`              | string                  | ✅       | Hash identifier (from serverUrl + orgKey)   |
-| `type`            | 'cloud' \| 'on-premise' | ✅       | Server type classification                  |
-| `serverUrl`       | string                  | ✅       | Server URL (e.g., `https://sonarcloud.io`)  |
-| `orgKey`          | string                  | ❌\*     | Organization key (for SonarQube Cloud only) |
-| `region`          | 'eu' \| 'us' \| 'au'    | ❌\*     | Cloud region (for SonarQube Cloud only)     |
-| `authenticatedAt` | ISO 8601 timestamp      | ✅       | When connection was established             |
+| Field             | Type                    | Required | Description                                                              |
+| ----------------- | ----------------------- | -------- | ------------------------------------------------------------------------ |
+| `id`              | string                  | ✅       | Identifier fixed when the profile is created; names its keychain account |
+| `name`            | string                  | ✅       | Profile name (`--profile`, `sonar auth list`); `default` unless named    |
+| `type`            | 'cloud' \| 'on-premise' | ✅       | Server type classification                                               |
+| `serverUrl`       | string                  | ✅       | Server URL (e.g., `https://sonarcloud.io`)                               |
+| `orgKey`          | string                  | ❌\*     | Organization key (for SonarQube Cloud only)                              |
+| `region`          | 'eu' \| 'us' \| 'au'    | ❌\*     | Cloud region (for SonarQube Cloud only)                                  |
+| `authenticatedAt` | ISO 8601 timestamp      | ✅       | When connection was established                                          |
 
 \*Required only for SonarQube Cloud connections
 
@@ -418,8 +419,9 @@ cat ~/.sonar/sonarqube-cli/state.json | jq '.dependencies.installed'
 - **Linux**: libsecret (GNOME Keyring, KWallet, etc.)
 - **Windows**: Windows Credential Manager
 
-The keychain account is the hostname of the connection's `serverUrl`. The organization is not part of it.
-After an update, the CLI moves a token that an older CLI stored under `hostname:org` to the hostname account.
+Each profile's token has its own keychain account, `connection/<id>`, so two profiles on one host (two SonarQube Cloud organizations, or two accounts on one server) keep separate tokens. Renaming a profile does not touch the keychain.
+CLIs before profiles stored the token under the hostname of `serverUrl`. The first time a profile's token is read, the CLI moves a hostname token to the profile's account.
+After an update, the CLI moves a token that an even older CLI stored under `hostname:org` to the hostname account.
 The move runs once. If it fails, the CLI warns and does not retry, and the old `hostname:org` entry stays in the keychain until you remove it by hand.
 Sensitive `sonar config` values use `config/<key>` accounts in the same keychain service.
 Non-sensitive ones are stored in `~/.sonar/sonarqube-cli/cli-config.properties`, where values are literal (backslashes are not escapes).

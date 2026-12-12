@@ -35,6 +35,7 @@ it.each([true, false])(
     const snapshot = getDefaultState('1.0.0');
     const selected = {
       id: 'selected',
+      name: 'default',
       type: 'on-premise' as const,
       serverUrl: 'http://sample.example.test:9000/current',
       tokenName: 'fixture-token-name',
@@ -67,7 +68,9 @@ it.each([true, false])(
       );
       expect(getTokenSpy).not.toHaveBeenCalled();
       expect(revokeTokenSpy).not.toHaveBeenCalled();
-      expect(deleteTokenSpy.mock.calls).toEqual([[selected.serverUrl]]);
+      expect(deleteTokenSpy.mock.calls.map(([owner]) => owner.id)).toEqual(
+        scoped ? ['selected', 'sibling'] : ['selected'],
+      );
       expect(console.calls.filter((call) => call.method === 'warn')).toEqual([
         {
           method: 'warn',
@@ -95,6 +98,7 @@ it.each(['https', 'http'])('retains revocation for a compatible %s connection', 
   const state = getDefaultState('1.0.0');
   const selected = {
     id: 'selected',
+    name: 'default',
     type: 'on-premise' as const,
     serverUrl: `${scheme}://sample.example.test`,
     tokenName: 'fixture-token-name',
@@ -115,9 +119,9 @@ it.each(['https', 'http'])('retains revocation for a compatible %s connection', 
   try {
     const console = new FakeConsole();
     await authLogout(new CommandInvocationContext(console));
-    expect(spies[2].mock.calls).toEqual([[selected.serverUrl]]);
+    expect(spies[2].mock.calls).toEqual([[selected]]);
     expect(spies[3].mock.calls).toEqual([[selected, 'fixture-token']]);
-    expect(spies[4].mock.calls).toEqual([[selected.serverUrl]]);
+    expect(spies[4].mock.calls).toEqual([[selected]]);
     expect(state.auth.connections).toEqual([]);
     expect(console.calls.filter((call) => call.method === 'warn')).toEqual([]);
   } finally {
@@ -134,6 +138,7 @@ it.each([
     const snapshot = getDefaultState('1.0.0');
     const active = {
       id: 'connection-id',
+      name: 'default',
       type: 'on-premise' as const,
       serverUrl: 'https://sonarqube.example',
       authenticatedAt: '2026-01-01T00:00:00.000Z',
@@ -182,6 +187,7 @@ it('preserves refreshed and newly added connections during scoped logout', async
   const snapshot = getDefaultState('1.0.0');
   const active = {
     id: 'unrelated',
+    name: 'default',
     type: 'on-premise' as const,
     serverUrl: 'https://unrelated.example.test',
     authenticatedAt: '2026-01-01T00:00:00.000Z',
@@ -200,6 +206,7 @@ it('preserves refreshed and newly added connections during scoped logout', async
   latest.auth.connections.push({
     ...active,
     id: 'added',
+    name: 'default',
     serverUrl: 'https://sample.example.test:9443',
   });
   const spies = [
@@ -220,7 +227,7 @@ it('preserves refreshed and newly added connections during scoped logout', async
     ]);
     expect(latest.auth.activeConnectionId).toBe(active.id);
     expect(latest.auth.isAuthenticated).toBe(true);
-    expect(spies[3]).toHaveBeenCalledTimes(1);
+    expect(spies[3]).toHaveBeenCalledTimes(2);
     expect(console.findCall('warn', 'The newer connection was kept in state.')).toBeDefined();
   } finally {
     for (const spy of spies) spy.mockRestore();
@@ -234,6 +241,7 @@ it.each(['getToken', 'deleteToken'] as const)(
     state.auth.connections = [
       {
         id: 'inactive',
+        name: 'default',
         type: 'on-premise',
         serverUrl: 'https://sample.example.test',
         authenticatedAt: '2026-01-01T00:00:00.000Z',

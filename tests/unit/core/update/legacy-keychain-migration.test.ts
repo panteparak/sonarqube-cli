@@ -36,6 +36,7 @@ const CLOUD_URL = 'https://sonarcloud.io';
 function connection(overrides: Partial<AuthConnection> = {}): AuthConnection {
   return {
     id: 'connection-1',
+    name: 'default',
     type: 'cloud',
     serverUrl: CLOUD_URL,
     orgKey: 'org1',

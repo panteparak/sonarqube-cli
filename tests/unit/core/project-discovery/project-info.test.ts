@@ -1231,6 +1231,7 @@ describe('discoverProject', () => {
         state.auth.connections = [
           {
             id: 'conn-1',
+            name: 'default',
             type: 'cloud',
             serverUrl: 'https://active-connection.example.com',
             orgKey: 'active-org',

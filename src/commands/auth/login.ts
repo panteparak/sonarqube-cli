@@ -60,6 +60,7 @@ import {
   isSameServer,
   persistLoginCredentials,
 } from './persist-login.ts';
+import { assertValidProfileName } from './profiles.ts';
 import {
   reportRevokeServerTokenOutcome,
   revokeServerTokenIfPossible,
@@ -105,7 +106,7 @@ export async function authLogin(
   const orgOption = isCloud ? options.org?.trim() : undefined;
 
   try {
-    const storedLogin = await findStoredLogin(server);
+    const storedLogin = await findStoredLogin(server, options.profile);
     if (storedLogin) {
       console.info(`Already authenticated on ${server}.`);
     }
@@ -119,6 +120,7 @@ export async function authLogin(
       console,
       invocationAuth?.orgKey,
       progress,
+      options.profile,
     );
 
     if (step.tokenSaved && invocationAuth?.comesFromEnv()) {
@@ -203,16 +205,33 @@ async function executeLoginStep(
   console: Console,
   invocationOrgKey: string | undefined,
   progress: OrganizationSetupProgress | undefined,
+  profile: string | undefined,
 ): Promise<void> {
   switch (step.kind) {
     case 'new_login':
-      await loginWithNewToken(server, isCloud, orgOption, console, invocationOrgKey, progress);
+      await loginWithNewToken(
+        server,
+        isCloud,
+        orgOption,
+        console,
+        invocationOrgKey,
+        progress,
+        profile,
+      );
       break;
     case 'stored_login':
-      await loginWithStoredToken(server, isCloud, step.auth, console, invocationOrgKey, progress);
+      await loginWithStoredToken(
+        server,
+        isCloud,
+        step.auth,
+        console,
+        invocationOrgKey,
+        progress,
+        profile,
+      );
       break;
     case 'switch_organization':
-      await switchStoredLoginOrganization(server, step.org, step.auth, console);
+      await switchStoredLoginOrganization(server, step.org, step.auth, console, profile);
       break;
     case 'keep_organization':
       console.print(`Already using organization: ${step.org}`);
@@ -225,6 +244,7 @@ async function switchStoredLoginOrganization(
   org: string,
   auth: BrowserAuthResult,
   console: Console,
+  profile: string | undefined,
 ): Promise<void> {
   await switchOrganization(
     new ResolvedAuth({
@@ -232,6 +252,7 @@ async function switchStoredLoginOrganization(
       serverUrl: server,
       connectionType: 'cloud',
       source: 'state',
+      profileName: profile ?? auth.profileName,
     }),
     org,
     auth.tokenName,
@@ -247,6 +268,7 @@ async function loginWithStoredToken(
   console: Console,
   activeOrgKey: string | undefined,
   progress: OrganizationSetupProgress | undefined,
+  profile: string | undefined,
 ): Promise<void> {
   const org = await resolveOrganization(
     server,
@@ -257,7 +279,7 @@ async function loginWithStoredToken(
     activeOrgKey,
     progress,
   );
-  await completeLogin(server, isCloud, org, auth, console);
+  await completeLogin(server, isCloud, org, auth, console, profile ?? auth.profileName);
 }
 
 /**
@@ -273,6 +295,7 @@ async function loginWithNewToken(
   console: Console,
   activeOrgKey: string | undefined,
   progress: OrganizationSetupProgress | undefined,
+  profile: string | undefined,
 ): Promise<void> {
   const auth = await generateToken(server, console);
 
@@ -292,7 +315,7 @@ async function loginWithNewToken(
     throw error;
   }
 
-  await completeLogin(server, isCloud, org, auth, console);
+  await completeLogin(server, isCloud, org, auth, console, profile);
 }
 
 async function completeLogin(
@@ -301,9 +324,11 @@ async function completeLogin(
   org: string | undefined,
   auth: BrowserAuthResult,
   console: Console,
+  profile: string | undefined,
 ): Promise<void> {
   await persistLoginCredentials(server, isCloud, org, auth.token, {
     tokenName: auth.tokenName,
+    profile,
     console,
   });
 
@@ -356,7 +381,11 @@ async function authLoginWithToken(options: AuthLoginOptions, console: Console): 
     console.print(`Using organization: ${org}`);
   }
 
-  await persistLoginCredentials(server, isCloud, org, token, { refreshIdentity: true, console });
+  await persistLoginCredentials(server, isCloud, org, token, {
+    refreshIdentity: true,
+    profile: options.profile,
+    console,
+  });
 
   const displayServer = isCloud ? `${server} (${org})` : server;
   console.success(`Authentication successful for: ${displayServer}`);
@@ -448,14 +477,21 @@ async function discardGeneratedToken(
   });
 }
 
-async function findStoredLogin(server: string): Promise<BrowserAuthResult | undefined> {
-  const recordedConnection = findRecordedConnection(server);
-  const existingToken = recordedConnection ? await getKeystoreToken(server) : null;
+async function findStoredLogin(
+  server: string,
+  profile: string | undefined,
+): Promise<BrowserAuthResult | undefined> {
+  const recordedConnection = findRecordedConnection(server, profile);
+  const existingToken = recordedConnection ? await getKeystoreToken(recordedConnection) : null;
   if (!existingToken) {
     return undefined;
   }
 
-  return { token: existingToken, tokenName: recordedConnection?.tokenName };
+  return {
+    token: existingToken,
+    tokenName: recordedConnection?.tokenName,
+    profileName: recordedConnection?.name,
+  };
 }
 
 async function generateToken(server: string, console: Console): Promise<BrowserAuthResult> {
@@ -465,16 +501,25 @@ async function generateToken(server: string, console: Console): Promise<BrowserA
   return authResult;
 }
 
-function findRecordedConnection(server: string): AuthConnection | undefined {
+// With --profile, only that profile's saved login counts: another profile on the same server may be another account.
+function findRecordedConnection(
+  server: string,
+  profile: string | undefined,
+): AuthConnection | undefined {
   const state = loadState();
   const activeId = getActiveConnection(state)?.id;
   const matching = state.auth.connections.filter(
-    (connection) => normalizeServerUrl(connection.serverUrl) === normalizeServerUrl(server),
+    (connection) =>
+      normalizeServerUrl(connection.serverUrl) === normalizeServerUrl(server) &&
+      (profile === undefined || connection.name === profile),
   );
   return matching.find((connection) => connection.id === activeId) ?? matching[0];
 }
 
 function validateLoginOptions(options: AuthLoginOptions): void {
+  if (options.profile !== undefined) {
+    assertValidProfileName(options.profile, '--profile');
+  }
   if (options.org !== undefined && !options.org.trim()) {
     throw new InvalidOptionError('--org value cannot be empty.', 'Use --org <organization-key>.');
   }
@@ -514,4 +559,5 @@ export interface AuthLoginOptions {
   server?: string;
   org?: string;
   withToken?: boolean;
+  profile?: string;
 }
