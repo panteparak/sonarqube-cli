@@ -33,7 +33,7 @@ import {
   printContextAugmentationSkill,
 } from '../context-augmentation.ts';
 import { contextAugmentationBinaryDependency } from '../context-augmentation-dependency.ts';
-import { buildUnixHookScript, buildWindowsHookScript } from '../hooks.ts';
+import { hookScriptContent } from '../hooks.ts';
 import { sonarBeginMarker, sonarEndMarker } from '../instructions-templates.ts';
 import type { IntegrateAgentOptions } from '../types.ts';
 
@@ -144,10 +144,7 @@ function createHookScriptResource(options: ContextAugmentationFeatureOptions): R
     id: SESSION_START_SCRIPT_RESOURCE_ID,
     displayName: 'Session start hook script',
     targetPath: options.scriptPath,
-    content: {
-      unix: buildUnixHookScript(subcommand),
-      windows: buildWindowsHookScript(subcommand),
-    },
+    content: hookScriptContent(subcommand),
     executable: true,
   });
 }

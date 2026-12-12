@@ -44,11 +44,7 @@ import {
   resolveAgentHooksConfigPath,
 } from '../_common/features/sonar-secrets-hooks-feature.ts';
 import { SQAA_INSTRUCTIONS_SUBFEATURE_ID } from '../_common/features/sqaa-instructions-feature.ts';
-import {
-  buildUnixHookScript,
-  buildWindowsHookScript,
-  resolveAgentHookScriptPath,
-} from '../_common/hooks.ts';
+import { hookScriptContent, resolveAgentHookScriptPath } from '../_common/hooks.ts';
 import type { IntegrateAgentOptions } from '../_common/types.ts';
 import { createVortexFeature } from '../_common/vortex.ts';
 import {
@@ -185,28 +181,19 @@ function createCursorSecretsDetectionResources(): ResourceDeclaration[] {
         id: 'preread-secrets-script',
         displayName: 'Cursor beforeReadFile hook script',
         scriptPath: PREREAD_SCRIPT_REL,
-        content: {
-          unix: buildUnixHookScript('cursor-pre-file-read'),
-          windows: buildWindowsHookScript('cursor-pre-file-read'),
-        },
+        content: hookScriptContent('cursor-pre-file-read'),
       },
       {
         id: 'pretool-secrets-script',
         displayName: 'Cursor preToolUse hook script',
         scriptPath: PRETOOL_SCRIPT_REL,
-        content: {
-          unix: buildUnixHookScript('cursor-pre-tool-use'),
-          windows: buildWindowsHookScript('cursor-pre-tool-use'),
-        },
+        content: hookScriptContent('cursor-pre-tool-use'),
       },
       {
         id: 'prompt-secrets-script',
         displayName: 'Cursor beforeSubmitPrompt hook script',
         scriptPath: PROMPT_SCRIPT_REL,
-        content: {
-          unix: buildUnixHookScript('cursor-prompt-submit'),
-          windows: buildWindowsHookScript('cursor-prompt-submit'),
-        },
+        content: hookScriptContent('cursor-prompt-submit'),
       },
     ],
     hookEntries: [

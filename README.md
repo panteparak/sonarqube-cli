@@ -189,6 +189,8 @@ Every command picks the profile in this order:
 
 `sonar auth status` shows which profile was used and why.
 
+`sonar integrate <agent> --profile <name>` writes `--profile <name>` into the agent's hook scripts and MCP server configuration, so that agent always uses that profile. Without it, the agent picks the profile at run time, as above.
+
 **For automation, CI/CD, and AI agents**, pass the token via environment variables. The CLI reads them at command time, so nothing is written to disk or the OS keychain.
 
 Generate a token first: SonarQube → My Account → Security → Generate Token.

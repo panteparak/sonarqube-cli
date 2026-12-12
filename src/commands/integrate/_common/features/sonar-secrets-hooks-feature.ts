@@ -23,9 +23,9 @@ import { join } from 'node:path';
 import type { IntegrationContext } from '@/core/framework/features/types.ts';
 import {
   jsonPatch,
-  type PlatformSpecificContent,
   type ResourceDeclaration,
   wholeFile,
+  type WholeFileContent,
 } from '@/core/framework/resources';
 
 import {
@@ -39,7 +39,7 @@ export interface SonarSecretsHookScriptSpec {
   id: string;
   displayName: string;
   scriptPath: string;
-  content: PlatformSpecificContent;
+  content: WholeFileContent;
 }
 
 export interface SonarSecretsHookEntrySpec {
